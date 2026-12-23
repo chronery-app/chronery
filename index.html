@@ -1,0 +1,87 @@
+
+<!DOCTYPE html>
+<html lang="fr">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <meta name="description" content="CHRONERY, agenda intelligent et logiciel open source de gestion du temps.">
+    <meta name="theme-color" content="#172d38">
+
+    <title>CHRONERY</title>
+
+    <link rel="stylesheet" href="css/style.css">
+    <script type="module" src="js/app.js"></script>
+</head>
+
+<body>
+
+    <div id="app" class="app-layout">
+
+        <!-- MENU PRINCIPAL -->
+        <aside id="sidebar" class="sidebar">
+
+            <div class="brand">
+                <h1>CHRONERY</h1>
+            </div>
+
+            <nav id="navigation" aria-label="Navigation principale">
+
+                <a href="#accueil" data-page="accueil">
+                    Accueil
+                </a>
+
+                <a href="#agenda" data-page="agenda">
+                    Agenda
+                </a>
+
+                <a href="#taches" data-page="taches">
+                    Tâches
+                </a>
+
+                <a href="#planification" data-page="planification">
+                    Planification
+                </a>
+
+                <a href="#statistiques" data-page="statistiques">
+                    Statistiques
+                </a>
+
+                <a href="#parametres" data-page="parametres">
+                    Paramètres
+                </a>
+
+            </nav>
+
+        </aside>
+
+        <!-- ESPACE DE TRAVAIL -->
+        <main id="workspace" class="workspace">
+
+            <header id="header" class="header">
+
+                <h2 id="page-title">Accueil</h2>
+
+                <time id="current-date"></time>
+
+            </header>
+
+            <!-- CONTENU DYNAMIQUE -->
+            <section id="page-content" aria-live="polite">
+                <h2>Bienvenue sur CHRONERY</h2>
+            </section>
+
+        </main>
+
+    </div>
+
+    <!-- FENÊTRES MODALES -->
+    <div id="modal-container"></div>
+
+    <!-- NOTIFICATIONS -->
+    <div id="notification-container" aria-live="polite"></div>
+
+</body>
+
+</html>
