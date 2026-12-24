@@ -1,4 +1,4 @@
-/* CHRONERY — version 0.3.0
+/* CHRONERY — version 1.0.0
  * Application complète : remplacer uniquement js/app.js.
  * Conserve la base chronery.database et le module storage.js existant.
  */
@@ -131,6 +131,19 @@ style.textContent += `
 @media(max-width:760px){.ch-year-grid{grid-template-columns:repeat(2,minmax(0,1fr));padding:8px;gap:8px}.ch-year-month{padding:7px}.ch-year-day{height:25px;font-size:11px}.ch-year-days{gap:1px}#app .ch-month8{grid-template-columns:23px repeat(7,minmax(0,1fr))}#app .ch-month8 .ch-cell{min-height:82px;padding:2px}.ch-month-labels>div{font-size:10px}.ch-week-number{font-size:10px}}
 @media(max-width:350px){.ch-year-grid{grid-template-columns:1fr}}
 `;
+style.textContent += `
+.ch-public{display:block;color:#9d442d;background:#fbeee6;border-left:3px solid #d88a55;border-radius:4px;padding:3px 4px;margin:2px 0;font-size:10px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ch-public.school{background:#e8eefc;color:#405b8a;border-color:#7893c3}
+body.ch-dark .ch-public{background:#50362b;color:#f8cfb3}body.ch-dark .ch-public.school{background:#263c59;color:#bfd0fa}
+.ch-year-day.has-public{box-shadow:inset 0 -2px #d88a55}
+.ch-extra-controls{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+.ch-extra-controls label{font-size:12px;color:var(--muted)}
+.ch-week-days{display:flex;flex-wrap:wrap;gap:6px;grid-column:1/-1}
+.ch-week-days label{display:flex;gap:4px;align-items:center;font-size:12px;border:1px solid var(--border);border-radius:6px;padding:5px}
+.ch-report{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
+.ch-data-info a{color:var(--accent)}
+@media print{#app .sidebar,#app .header,#app .ch-btn,#app .ch-report,#notification-container,#modal-container{display:none!important}#app .workspace{padding:0!important;max-width:none!important}.card{break-inside:avoid;box-shadow:none}.ch-stack{gap:10px}body{background:white!important;color:black!important}.ch-bar{print-color-adjust:exact;-webkit-print-color-adjust:exact}}
+`;
 document.head.append(style);
 const cal = id => db.calendars.find(c=>c.id===id)||{name:"Autre",color:"#82939b",visible:true};
 const btn = (label,action,attrs="",kind="") => '<button type="button" class="ch-btn '+kind+'" data-action="'+action+'" '+attrs+'>'+esc(label)+'</button>';
@@ -154,6 +167,98 @@ function range(){
 }
 function dayNumber(d){return Date.UTC(d.getFullYear(),d.getMonth(),d.getDate())/86400000;}
 /* Calcul des occurrences récurrentes, heures locales, fin exclusive. */
+/* Calendriers publics : indépendants des rendez-vous personnels. */
+const SCHOOL_SOURCE="https://data.education.gouv.fr/api/explore/v2.1/catalog/datasets/fr-en-calendrier-scolaire/records";
+const SCHOOL_INFO="https://www.service-public.gouv.fr/particuliers/vosdroits/F31952";
+const schoolFallback=[
+ ["2026-10-17","2026-11-02","Toussaint","ABC"],["2026-12-19","2027-01-04","Noël","ABC"],
+ ["2027-02-13","2027-03-01","Hiver","A"],["2027-02-20","2027-03-08","Hiver","B"],["2027-02-06","2027-02-22","Hiver","C"],
+ ["2027-04-10","2027-04-26","Printemps","A"],["2027-04-17","2027-05-03","Printemps","B"],["2027-04-03","2027-04-19","Printemps","C"],
+ ["2027-05-07","2027-05-08","Pont de l’Ascension","ABC"],["2027-07-03","2027-09-02","Été","ABC"],
+ ["2027-10-23","2027-11-08","Toussaint","ABC"],["2027-12-18","2028-01-03","Noël","ABC"],
+ ["2028-02-19","2028-03-06","Hiver","A"],["2028-02-05","2028-02-21","Hiver","B"],["2028-02-12","2028-02-28","Hiver","C"],
+ ["2028-04-22","2028-05-09","Printemps","A"],["2028-04-08","2028-04-24","Printemps","B"],["2028-04-15","2028-05-02","Printemps","C"],
+ ["2028-05-26","2028-05-28","Pont de l’Ascension","ABC"]
+];
+/* Dates de Pâques grégorien (algorithme de Meeus/Jones/Butcher). */
+function easter(y){
+    const a=y%19,b=Math.floor(y/100),c=y%100,d=Math.floor(b/4),e=b%4,f=Math.floor((b+8)/25),g=Math.floor((b-f+1)/3),h=(19*a+b-d-g+15)%30,i=Math.floor(c/4),k=c%4,l=(32+2*e+2*i-h-k)%7,m=Math.floor((a+11*h+22*l)/451),month=Math.floor((h+l-7*m+114)/31),dayNum=(h+l-7*m+114)%31+1;
+    return new Date(y,month-1,dayNum);
+}
+const holidayCache=new Map();
+function holidays(y){
+    if(holidayCache.has(y))return holidayCache.get(y);
+    const out=new Map([["01-01","Jour de l’an"],["05-01","Fête du Travail"],["05-08","Victoire 1945"],["07-14","Fête nationale"],["08-15","Assomption"],["11-01","Toussaint"],["11-11","Armistice"],["12-25","Noël"]].map(([d,n])=>[y+"-"+d,n]));
+    const p=easter(y);[[1,"Lundi de Pâques"],[39,"Ascension"],[50,"Lundi de Pentecôte"]].forEach(([n,t])=>out.set(dk(addDays(p,n)),t));holidayCache.set(y,out);return out;
+}
+let schoolCache={},schoolLoading=new Set(),schoolAttempt=new Set();
+try{schoolCache=JSON.parse(localStorage.getItem("chronery.school-cache")||"{}");if(!schoolCache||typeof schoolCache!=="object")schoolCache={};}catch{}
+const schoolZone=()=>db.settings.schoolZone??"A";
+function schoolRows(d){
+    const zone=schoolZone();if(zone==="none")return [];
+    const key=dk(d),year=d.getMonth()>=8?d.getFullYear():d.getFullYear()-1,rows=[];
+    for(const sy of [year-1,year,year+1]){
+        for(const z of (zone==="ABC"?["A","B","C"]:[zone])){
+            const cached=schoolCache[sy+"-"+z];
+            if(cached?.rows?.length){rows.push(...cached.rows.filter(r=>r[0]<=key&&r[1]>key).map(r=>[r[2],z]));}
+            else rows.push(...schoolFallback.filter(r=>(Number(r[0].slice(0,4))-(Number(r[0].slice(5,7))<9?1:0))===sy&&r[0]<=key&&r[1]>key&&r[3].includes(z)).map(r=>[r[2],z]));
+        }
+    }
+    const grouped=new Map();for(const [n,z] of rows){let name=n.replace(/^Vacances (de la |de |d['’]|des )?/i,"");if(!grouped.has(name))grouped.set(name,new Set());grouped.get(name).add(z);}
+    return [...grouped].map(([n,z])=>({type:"school",title:(/^pont/i.test(n)?n:"Vacances · "+n)+" ("+[...z].sort().join(", ")+")"}));
+}
+function publicLabels(d){
+    const out=[];if(db.settings.publicHolidays!==false){const title=holidays(d.getFullYear()).get(dk(d));if(title)out.push({type:"holiday",title});}
+    return out.concat(schoolRows(d),schoolZone()!=="none"&&dk(d)==="2028-07-04"?[{type:"school",title:"Début des vacances d’été"}]:[]);
+}
+function publicChips(d){return publicLabels(d).map(e=>'<span class="ch-public '+e.type+'" title="'+esc(e.title)+'">'+esc(e.title)+'</span>').join("");}
+function schoolParisDate(s){const p=new Intl.DateTimeFormat("en-CA",{timeZone:"Europe/Paris",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date(s));const o=Object.fromEntries(p.map(x=>[x.type,x.value]));return o.year+"-"+o.month+"-"+o.day;}
+async function refreshSchool(year,force=false){
+    if(!db||schoolZone()==="none"||typeof fetch!=="function")return;
+    if(typeof navigator!=="undefined"&&navigator.onLine===false)return;
+    let changed=false;const zones=schoolZone()==="ABC"?["A","B","C"]:[schoolZone()];
+    for(const sy of [year-1,year]){
+      for(const z of zones){
+        const id=sy+"-"+z,stored=schoolCache[id];
+        if(schoolLoading.has(id)||(!force&&(schoolAttempt.has(id)||(stored&&Date.now()-stored.at<7*86400000))))continue;
+        schoolLoading.add(id);schoolAttempt.add(id);
+        try{
+            const rows=[];let offset=0;
+            do{
+                const url=new URL(SCHOOL_SOURCE);url.searchParams.set("where",'annee_scolaire = "'+sy+'-'+(sy+1)+'" AND zones = "Zone '+z+'"');url.searchParams.set("limit","100");url.searchParams.set("offset",String(offset));
+                const response=await fetch(url,{signal:AbortSignal.timeout(10000)});if(!response.ok)throw Error("API indisponible");
+                const data=await response.json();if(!Array.isArray(data.results))throw Error("Réponse invalide");
+                for(const r of data.results){
+                    if(!r.start_date||!r.end_date||!r.description||/enseignant/i.test(r.population||"")||/rentrée|prérentrée/i.test(r.description))continue;
+                    const x=[schoolParisDate(r.start_date),schoolParisDate(r.end_date),r.description];if(x[0]<x[1]&&!rows.some(v=>v.join("|")===x.join("|")))rows.push(x);
+                }
+                offset+=data.results.length;if(data.results.length<100||offset>=data.total_count||offset>=1000)break;
+            }while(true);
+            if(rows.length){changed=true;schoolCache[id]={at:Date.now(),rows};try{localStorage.setItem("chronery.school-cache",JSON.stringify(schoolCache));}catch{}}
+        }catch(error){console.warn("Calendrier scolaire :",error.message);}
+        finally{schoolLoading.delete(id);}
+      }
+    }
+    if(changed&&current==="agenda"&&!$("ch-dialog")&&!dragId)render();
+}
+
+function repeatMatches(ev,d,s,ignoreExclusions=false){
+    const step=Math.max(1,Math.min(365,Math.floor(Number(ev.repeatInterval)||1)));
+    const diff=dayNumber(d)-dayNumber(s);
+    if(diff<0)return false;
+    if(ev.repeatUntil&&dk(d)>ev.repeatUntil)return false;
+    if(!ignoreExclusions&&Array.isArray(ev.repeatExclusions)&&ev.repeatExclusions.includes(dk(d)))return false;
+    if(diff===0)return true;
+    if(ev.repeat==="daily")return diff%step===0;
+    if(ev.repeat==="weekly"){
+        const days=Array.isArray(ev.repeatDays)&&ev.repeatDays.length?ev.repeatDays:[s.getDay()];
+        return days.includes(d.getDay())&&Math.floor((dayNumber(weekStart(d))-dayNumber(weekStart(s)))/7)%step===0;
+    }
+    const monthDiff=(d.getFullYear()-s.getFullYear())*12+d.getMonth()-s.getMonth();
+    if(ev.repeat==="monthly")return monthDiff%step===0&&d.getDate()===s.getDate();
+    if(ev.repeat==="yearly")return (d.getFullYear()-s.getFullYear())%step===0&&d.getMonth()===s.getMonth()&&d.getDate()===s.getDate();
+    return false;
+}
 function occurrences(start,end,filtered=false){
     const out=[];
     for(const ev of db.events){
@@ -161,21 +266,22 @@ function occurrences(start,end,filtered=false){
         const s=date(ev.start),e=date(ev.end);
         if(!Number.isFinite(+s)||!Number.isFinite(+e)||e<=s)continue;
         const push=(a,b)=>{if(a<end&&b>start)out.push({...ev,occStart:a,occEnd:b});};
-        if(!["daily","weekly","monthly"].includes(ev.repeat)){push(s,e);continue;}
+        if(!["daily","weekly","monthly","yearly"].includes(ev.repeat)){push(s,e);continue;}
         const spanDays=dayNumber(e)-dayNumber(s);
-        const first=addDays(day(start),-Math.max(1,spanDays+1));
+        const maxCount=Math.max(0,Number(ev.repeatCount)||0);let seen=0;
+        const first=maxCount?day(s):addDays(day(start),-Math.max(1,spanDays+1));
         for(const d of listDays(first,end)){
-            if(dayNumber(d)<dayNumber(s))continue;
-            if(ev.repeat==="weekly"&&d.getDay()!==s.getDay())continue;
-            if(ev.repeat==="monthly"&&d.getDate()!==s.getDate())continue;
-            if(ev.repeatUntil&&dk(d)>ev.repeatUntil)continue;
+            if(!repeatMatches(ev,d,s,true))continue;
+            seen++;if(maxCount&&seen>maxCount)break;
+            if(Array.isArray(ev.repeatExclusions)&&ev.repeatExclusions.includes(dk(d)))continue;
             const a=new Date(d.getFullYear(),d.getMonth(),d.getDate(),s.getHours(),s.getMinutes(),s.getSeconds());
             const b=new Date(d.getFullYear(),d.getMonth(),d.getDate()+spanDays,e.getHours(),e.getMinutes(),e.getSeconds());
             if(b>a)push(a,b);
         }
     }
-    return out.sort((a,b)=>a.occStart-b.occStart||a.title.localeCompare(b.title));
+    return out.sort((a,b)=>a.occStart-b.occStart||String(a.title).localeCompare(String(b.title)));
 }
+
 function matches(i){return !query||[i.title,i.notes,i.location,cal(i.calendarId).name].join(" ").toLowerCase().includes(query);}
 function duration(occ,start,end){
     return occ.filter(e=>!e.allDay).reduce((sum,e)=>sum+Math.max(0,Math.min(+end,+e.occEnd)-Math.max(+start,+e.occStart)),0);
@@ -184,7 +290,7 @@ function eventLine(e){
     return '<div class="ch-line">'+dot(e.calendarId)+'<div class="ch-grow"><strong>'+esc(e.title)+'</strong><div class="ch-muted">'+esc(fmt(e.occStart,{weekday:"short",day:"numeric",month:"short"})+" · "+(e.allDay?"Journée entière":time(e.occStart)+" – "+time(e.occEnd)))+'</div></div>'+btn("Modifier","edit-event",idAttr(e.id),"small")+'</div>';
 }
 function taskLine(t,withPlan=false){
-    return '<div class="ch-line"><input class="ch-check" type="checkbox" aria-label="Terminer '+esc(t.title)+'" data-toggle-task="'+esc(t.id)+'" '+(t.completed?"checked":"")+'><div class="ch-grow"><strong class="'+(t.completed?"ch-done":"")+'">'+esc(t.title)+'</strong><div class="ch-muted '+(!t.completed&&t.dueDate&&t.dueDate<dk(today())?"ch-past":"")+'">'+esc((t.dueDate?fmt(fromKey(t.dueDate),{day:"numeric",month:"long",year:"numeric"}):"Sans échéance")+" · Priorité "+(pri[t.priority]||"Normale"))+'</div></div>'+(withPlan&&!t.completed?btn("Planifier","plan-task",idAttr(t.id),"small"):"")+btn("Modifier","edit-task",idAttr(t.id),"small")+'</div>';
+    return '<div class="ch-line"><input class="ch-check" type="checkbox" aria-label="Terminer '+esc(t.title)+'" data-toggle-task="'+esc(t.id)+'" '+(t.completed?"checked":"")+'><div class="ch-grow"><strong class="'+(t.completed?"ch-done":"")+'">'+esc(t.title)+'</strong><div class="ch-muted '+(!t.completed&&t.dueDate&&t.dueDate<dk(today())?"ch-past":"")+'">'+esc((t.dueDate?fmt(fromKey(t.dueDate),{day:"numeric",month:"long",year:"numeric"}):"Sans échéance")+" · Priorité "+(pri[t.priority]||"Normale")+" · "+(Number(t.estimateMinutes)||60)+" min")+'</div></div>'+(withPlan&&!t.completed?btn("Planifier","plan-task",idAttr(t.id),"small"):"")+btn("Modifier","edit-task",idAttr(t.id),"small")+'</div>';
 }
 let dashboardWeekOffset=0;
 function renderHome(){
@@ -214,7 +320,7 @@ function renderHome(){
         return '<div class="ch-dash-objective"><div class="ch-row ch-between"><strong>'+esc(o.title)+'</strong><span class="ch-dash-state">'+progress+' %</span></div><div class="ch-bar"><span style="width:'+progress+'%"></span></div><div class="ch-row ch-between"><span class="ch-muted">'+esc(o.dueDate?fmt(fromKey(o.dueDate),{day:"numeric",month:"short",year:"numeric"}):"Sans échéance")+'</span>'+btn("Modifier","edit-objective",idAttr(o.id),"small")+'</div></div>';
     }).join("");
     return '<div class="ch-dashboard-pro">'+
-      '<div class="ch-dash-actions">'+btn("+ Nouvel événement","new-event","","primary")+btn("+ Nouvelle tâche","new-task")+btn("+ Nouvel objectif","new-objective")+'</div>'+
+      '<div class="ch-dash-actions">'+btn("+ Nouvel événement","new-event","","primary")+btn("+ Nouvelle tâche","new-task")+btn("+ Nouvel objectif","new-objective")+'</div>'+(publicLabels(a).length?'<div class="ch-row" style="justify-content:center">'+publicChips(a)+'</div>':'')+
       '<div class="ch-dash-kpis">'+
         metric("Événements aujourd’hui",occ.length,occ.filter(e=>e.occEnd<=now).length+" écoulé(s)")+
         metric("Temps planifié aujourd’hui",hours(duration(occ,a,b)),"Hors journées entières")+
@@ -255,7 +361,7 @@ function isoWeek(d){
     const first=new Date(Date.UTC(u.getUTCFullYear(),0,1));
     return Math.ceil(((u-first)/86400000+1)/7);
 }
-function canDrag(e){return !["daily","weekly","monthly"].includes(e.repeat);}
+function canDrag(e){return !["daily","weekly","monthly","yearly"].includes(e.repeat);}
 function dragAttributes(e){
     return canDrag(e)?' draggable="true" data-drag-event="'+esc(e.id)+'"':'';
 }
@@ -273,7 +379,7 @@ function renderMonth(){
     dates.forEach((d,i)=>{
         if(i%7===0)html+='<button type="button" class="ch-week-number" data-action="open-week" data-date="'+dk(d)+'" aria-label="Ouvrir la semaine '+isoWeek(d)+'">'+isoWeek(d)+'</button>';
         const next=addDays(d,1),events=occ.filter(e=>e.occStart<next&&e.occEnd>d),k=dk(d);
-        html+='<div class="ch-cell '+(d.getMonth()!==selected.getMonth()?"other ":"")+((d.getDay()===0||d.getDay()===6)?"weekend ":"")+(k===dk(today())?"is-today":"")+'" data-drop-date="'+k+'"><div class="ch-row ch-between" style="gap:0"><button class="ch-day-num" data-action="open-day" data-date="'+k+'">'+d.getDate()+'</button><button class="ch-add-day" type="button" data-action="new-event-day" data-date="'+k+'" aria-label="Ajouter un événement le '+k+'">+</button></div>'+events.slice(0,3).map(eventChip).join("")+(events.length>3?btn("+"+(events.length-3),"open-day",'data-date="'+k+'"',"small"):"")+'</div>';
+        html+='<div class="ch-cell '+(d.getMonth()!==selected.getMonth()?"other ":"")+((d.getDay()===0||d.getDay()===6)?"weekend ":"")+(k===dk(today())?"is-today":"")+'" data-drop-date="'+k+'"><div class="ch-row ch-between" style="gap:0"><button class="ch-day-num" data-action="open-day" data-date="'+k+'">'+d.getDate()+'</button><button class="ch-add-day" type="button" data-action="new-event-day" data-date="'+k+'" aria-label="Ajouter un événement le '+k+'">+</button></div>'+publicChips(d)+events.slice(0,3).map(eventChip).join("")+(events.length>3?btn("+"+(events.length-3),"open-day",'data-date="'+k+'"',"small"):"")+'</div>';
     });
     return html+'</div>';
 }
@@ -287,14 +393,14 @@ function renderYear(){
         const start=new Date(y,m,1),end=new Date(y,m+1,1),days=listDays(start,end),offset=(start.getDay()+6)%7;
         return '<article class="ch-year-month"><button class="ch-year-title" type="button" data-action="open-month" data-date="'+dk(start)+'">'+esc(fmt(start,{month:"long"}))+'</button><div class="ch-year-days">'+weekdays.map(w=>'<span class="ch-ylabel">'+w.slice(0,1)+'</span>').join("")+Array(offset).fill('<span></span>').join("")+days.map(d=>{
             const k=dk(d),n=counts.get(k),active=k===dk(today());
-            return '<button type="button" data-action="open-day" data-date="'+k+'" class="ch-year-day '+(active?"is-today ":"")+(n?"has-event":"")+'" aria-label="'+esc(fmt(d,{weekday:"long",day:"numeric",month:"long"})+", "+n+" événement(s)")+'" title="'+n+' événement(s)">'+d.getDate()+(n?'<span></span>':"")+'</button>';
+            return '<button type="button" data-action="open-day" data-date="'+k+'" class="ch-year-day '+(active?"is-today ":"")+(n?"has-event ":"")+(publicLabels(d).length?"has-public":"")+'" aria-label="'+esc(fmt(d,{weekday:"long",day:"numeric",month:"long"})+", "+n+" événement(s)"+(publicLabels(d).length?", "+publicLabels(d).map(e=>e.title).join(", "):""))+'" title="'+n+' événement(s)">'+d.getDate()+(n?'<span></span>':"")+'</button>';
         }).join("")+'</div></article>';
     }).join("")+'</div>';
 }
 
 function renderTime(){
     const [a,b]=range(),days=listDays(a,b),occ=occurrences(a,b,true),n=days.length;
-    return '<div class="ch-scroll" id="ch-time-scroll" style="--days:'+n+';--minwidth:'+(n===1?260:54+116*n)+'px"><div class="ch-time-head"><div></div>'+days.map(d=>'<div><strong>'+esc(fmt(d,{weekday:"short",day:"numeric"}))+'</strong>'+occ.filter(e=>e.allDay&&e.occStart<addDays(d,1)&&e.occEnd>d).map(eventChip).join("")+'</div>').join("")+'</div><div class="ch-time-grid"><div class="ch-time-side">'+Array.from({length:24},(_,i)=>'<div class="ch-hour" style="top:'+(i*48)+'px">'+pad(i)+':00</div>').join("")+'</div>'+days.map(d=>{
+    return '<div class="ch-scroll" id="ch-time-scroll" style="--days:'+n+';--minwidth:'+(n===1?260:54+116*n)+'px"><div class="ch-time-head"><div></div>'+days.map(d=>'<div><strong>'+esc(fmt(d,{weekday:"short",day:"numeric"}))+'</strong>'+publicChips(d)+occ.filter(e=>e.allDay&&e.occStart<addDays(d,1)&&e.occEnd>d).map(eventChip).join("")+'</div>').join("")+'</div><div class="ch-time-grid"><div class="ch-time-side">'+Array.from({length:24},(_,i)=>'<div class="ch-hour" style="top:'+(i*48)+'px">'+pad(i)+':00</div>').join("")+'</div>'+days.map(d=>{
         const next=addDays(d,1),events=occ.filter(e=>!e.allDay&&e.occStart<next&&e.occEnd>d).map(e=>({...e,startM:e.occStart<d?0:e.occStart.getHours()*60+e.occStart.getMinutes(),endM:e.occEnd>=next?1440:e.occEnd.getHours()*60+e.occEnd.getMinutes()}));
         const groups=[];for(const e of events){const g=groups.at(-1);if(!g||e.startM>=g.end)groups.push({end:e.endM,items:[e]});else{g.end=Math.max(g.end,e.endM);g.items.push(e);}}
         return '<div class="ch-daycol" data-timeline="'+dk(d)+'">'+groups.map(g=>g.items.map((e,j)=>'<button type="button" class="ch-block" data-action="edit-event" '+idAttr(e.id)+dragAttributes(e)+' style="--event-color:'+safeColor(cal(e.calendarId).color)+';top:'+(e.startM*.8)+'px;height:'+Math.max(16,(e.endM-e.startM)*.8)+'px;left:calc('+(j*100/g.items.length)+'% + 2px);width:calc('+(100/g.items.length)+'% - 4px)" title="'+esc(e.title)+'">'+esc(time(e.occStart)+" · "+e.title)+'</button>').join("")).join("")+'</div>';
@@ -302,28 +408,117 @@ function renderTime(){
 }
 function renderList(){
     const [a,b]=range(),occ=occurrences(a,b,true);
-    return '<div style="padding:15px">'+(occ.length?occ.map(eventLine).join(""):empty("Aucun événement sur cette période."))+'</div>';
+    return '<div style="padding:15px">'+listDays(a,b).map(d=>{const es=occ.filter(e=>e.occStart<addDays(d,1)&&e.occEnd>d),pub=publicChips(d);return es.length||pub?'<div class="ch-list-day">'+esc(fmt(d,{weekday:"long",day:"numeric",month:"long"}))+'</div>'+pub+es.map(eventLine).join(""):"";}).join("")+(occ.length?"":empty("Aucun événement personnel sur cette période."))+'</div>';
 }
 function renderAgenda(){
     const [a,b]=range(),occ=occurrences(a,b,true);
-    return '<div class="ch-stack"><div class="ch-row ch-between"><div class="ch-row"><select class="ch-select ch-filter" id="ch-calendar-filter" aria-label="Calendrier">'+opt("","Tous les calendriers",calendarFilter)+db.calendars.map(c=>opt(c.id,c.name,calendarFilter)).join("")+'</select><input id="ch-search" class="ch-input ch-search" placeholder="Rechercher un événement…" value="'+esc(query)+'"></div>'+btn("+ Nouvel événement","new-event","","primary")+'</div><div class="ch-grid">'+stat("Événements sur la période",occ.length)+stat("Temps planifié",hours(duration(occ,a,b)))+stat("Journées entières",occ.filter(e=>e.allDay).length)+stat("Tâches à terminer",db.tasks.filter(t=>!t.completed).length)+'</div><section class="card ch-cal"><div class="ch-calendar-toolbar ch-row ch-between"><div class="ch-row"><span class="ch-period">'+esc(periodTitle())+'</span>'+btn("‹","previous")+btn("Aujourd’hui","today")+btn("›","next")+'<label class="ch-jump">Aller au<input type="date" id="ch-goto-date" class="ch-input" value="'+dk(selected)+'" aria-label="Aller à une date"></label></div><div class="ch-row">'+[["day","Jour"],["week","Semaine"],["month","Mois"],["year","Année"],["list","Liste"]].map(([v,l])=>btn(l,"view",'data-view="'+v+'"',v===view?"selected":"")).join("")+'</div></div>'+(view==="year"?renderYear():view==="month"?renderMonth():view==="list"?renderList():renderTime())+'<div class="ch-agenda-note">Glisser-déposer les événements non récurrents dans les vues mois, semaine et jour (ordinateur). Les séries se modifient dans leur formulaire.</div></section></div>';
+    return '<div class="ch-stack"><div class="ch-row ch-between"><div class="ch-row"><select class="ch-select ch-filter" id="ch-calendar-filter" aria-label="Calendrier">'+opt("","Tous les calendriers",calendarFilter)+db.calendars.map(c=>opt(c.id,c.name,calendarFilter)).join("")+'</select><input id="ch-search" class="ch-input ch-search" placeholder="Rechercher un événement…" value="'+esc(query)+'"></div>'+btn("+ Nouvel événement","new-event","","primary")+'</div><div class="ch-grid">'+stat("Événements sur la période",occ.length)+stat("Temps planifié",hours(duration(occ,a,b)))+stat("Journées entières",occ.filter(e=>e.allDay).length)+stat("Tâches à terminer",db.tasks.filter(t=>!t.completed).length)+'</div><section class="card ch-cal"><div class="ch-calendar-toolbar ch-row ch-between"><div class="ch-row"><span class="ch-period">'+esc(periodTitle())+'</span>'+btn("‹","previous")+btn("Aujourd’hui","today")+btn("›","next")+'<label class="ch-jump">Aller au<input type="date" id="ch-goto-date" class="ch-input" value="'+dk(selected)+'" aria-label="Aller à une date"></label></div><div class="ch-row">'+[["day","Jour"],["week","Semaine"],["month","Mois"],["year","Année"],["list","Liste"]].map(([v,l])=>btn(l,"view",'data-view="'+v+'"',v===view?"selected":"")).join("")+'</div></div>'+(view==="year"?renderYear():view==="month"?renderMonth():view==="list"?renderList():renderTime())+'<div class="ch-agenda-note">Jours fériés en orange, vacances scolaires en bleu (repères publics, non comptés dans vos statistiques). Glisser-déposer : événements non récurrents sur ordinateur.</div></section></div>';
 }
 function renderTasks(){
     const tasks=db.tasks.filter(t=>(taskFilter==="all"||(taskFilter==="done"?t.completed:!t.completed))&&(!query||t.title.toLowerCase().includes(query))).sort((a,b)=>Number(!!a.completed)-Number(!!b.completed)||(a.dueDate||"9999").localeCompare(b.dueDate||"9999"));
     return '<div class="ch-stack"><div class="ch-row ch-between"><div class="ch-row">'+[["open","À faire"],["done","Terminées"],["all","Toutes"]].map(([v,l])=>btn(l,"task-filter",'data-filter="'+v+'"',v===taskFilter?"selected":"")).join("")+'<input id="ch-search" class="ch-input ch-search" value="'+esc(query)+'" placeholder="Rechercher une tâche…"></div>'+btn("+ Nouvelle tâche","new-task","","primary")+'</div><div class="ch-grid">'+stat("À faire",db.tasks.filter(t=>!t.completed).length)+stat("Terminées",db.tasks.filter(t=>t.completed).length)+stat("En retard",db.tasks.filter(t=>!t.completed&&t.dueDate&&t.dueDate<dk(today())).length)+stat("Priorité haute",db.tasks.filter(t=>!t.completed&&t.priority==="high").length)+'</div><section class="card"><h3>Liste des tâches</h3>'+(tasks.length?tasks.map(t=>taskLine(t,true)).join(""):empty("Aucune tâche dans cette liste."))+'</section></div>';
 }
-function renderPlanning(){
+function renderPlanningBase(){
     const a=weekStart(today()),b=addDays(a,7),occ=occurrences(a,b),tasks=db.tasks.filter(t=>!t.completed),objectives=db.objectives;
     return '<div class="ch-stack"><div class="ch-row ch-between"><h2 class="ch-heading">Organiser la semaine</h2>'+btn("+ Nouvel objectif","new-objective","","primary")+'</div><div class="ch-grid">'+stat("Temps prévu cette semaine",hours(duration(occ,a,b)))+stat("Événements",occ.length)+stat("Tâches non terminées",tasks.length)+stat("Objectifs atteints",objectives.filter(o=>Number(o.progress)>=100).length)+'</div><div class="ch-two"><article class="card"><h3>Objectifs</h3>'+(objectives.length?objectives.map(o=>'<div class="ch-line"><div class="ch-grow"><strong>'+esc(o.title)+'</strong><div class="ch-muted">'+esc(o.dueDate?fmt(fromKey(o.dueDate),{day:"numeric",month:"long"}):"Sans échéance")+' · '+Math.min(100,Math.max(0,Number(o.progress)||0))+' %</div><div class="ch-bar" style="margin-top:7px"><span style="width:'+Math.min(100,Math.max(0,Number(o.progress)||0))+'%"></span></div></div>'+btn("Modifier","edit-objective",idAttr(o.id),"small")+'</div>').join(""):empty("Aucun objectif enregistré."))+'</article><article class="card"><h3>Tâches à planifier</h3>'+(tasks.length?tasks.map(t=>taskLine(t,true)).join(""):empty("Toutes vos tâches sont terminées."))+'</article></div><article class="card"><h3>Charge de la semaine</h3>'+listDays(a,b).map(d=>{const next=addDays(d,1),ms=duration(occ,d,next);return '<div class="ch-line"><div style="width:100px">'+esc(fmt(d,{weekday:"long",day:"numeric"}))+'</div><div class="ch-grow"><div class="ch-bar"><span style="width:'+Math.min(100,ms/28800000*100)+'%"></span></div></div><strong>'+esc(hours(ms))+'</strong></div>';}).join("")+'<div class="ch-muted">Barre pleine = 8 heures planifiées (repère visuel).</div></article></div>';
 }
-function renderStats(){
+function renderStatsBase(){
     const a=monthStart(statsMonth),b=monthEnd(a),occ=occurrences(a,b),total=duration(occ,a,b);
     const groups=db.calendars.concat(db.events.some(e=>!db.calendars.some(c=>c.id===e.calendarId))?[{id:"__unknown",name:"Autre",color:"#82939b"}]:[]);
     return '<div class="ch-stack"><div class="ch-row ch-between"><span class="ch-period">'+esc(fmt(a,{month:"long",year:"numeric"}))+'</span><div class="ch-row">'+btn("‹","stats-prev")+btn("Mois actuel","stats-today")+btn("›","stats-next")+'</div></div><div class="ch-grid">'+stat("Événements du mois",occ.length)+stat("Temps planifié",hours(total))+stat("Tâches terminées (total)",db.tasks.filter(t=>t.completed).length)+stat("Objectifs atteints (total)",db.objectives.filter(o=>Number(o.progress)>=100).length)+'</div><section class="card"><h3>Répartition du temps par calendrier</h3>'+(total?groups.map(c=>{const ms=duration(occ.filter(e=>c.id==="__unknown"?!db.calendars.some(k=>k.id===e.calendarId):e.calendarId===c.id),a,b);return '<div class="ch-line">'+dot(c.id)+'<div class="ch-grow"><div class="ch-row ch-between"><strong>'+esc(c.name)+'</strong><span>'+esc(hours(ms))+'</span></div><div class="ch-bar" style="margin-top:6px"><span style="--event-color:'+safeColor(c.color)+';width:'+(ms/total*100)+'%"></span></div></div></div>';}).join(""):empty("Aucune durée planifiée pour ce mois."))+'</section><section class="card"><h3>Temps par jour</h3>'+listDays(a,b).map(d=>{const ms=duration(occ,d,addDays(d,1));return ms?'<div class="ch-line"><div style="width:100px">'+esc(fmt(d,{weekday:"short",day:"numeric",month:"short"}))+'</div><div class="ch-grow"><div class="ch-bar"><span style="width:'+Math.min(100,ms/28800000*100)+'%"></span></div></div><strong>'+esc(hours(ms))+'</strong></div>':"";}).join("")+(total?"":empty("Aucune donnée à afficher."))+'<p class="ch-muted">Les durées superposées sont additionnées. Les journées entières sont exclues.</p></section></div>';
 }
-function renderSettings(){
-    return '<div class="ch-stack ch-settings"><section class="card ch-stack"><h3>Préférences</h3><div class="ch-two"><label class="ch-field">Thème<select class="ch-select" id="ch-theme">'+opt("light","Clair",db.settings.theme)+opt("dark","Sombre",db.settings.theme)+'</select></label><label class="ch-field">Vue par défaut<select class="ch-select" id="ch-default-view">'+[["month","Mois"],["week","Semaine"],["day","Jour"],["year","Année"],["list","Liste"]].map(([v,l])=>opt(v,l,db.settings.defaultView)).join("")+'</select></label></div></section><section class="card"><div class="ch-row ch-between"><h3>Calendriers</h3>'+btn("+ Calendrier","new-calendar","","primary")+'</div>'+db.calendars.map(c=>'<div class="ch-line"><input class="ch-check" type="checkbox" aria-label="Afficher '+esc(c.name)+'" data-toggle-calendar="'+esc(c.id)+'" '+(c.visible!==false?"checked":"")+'>'+dot(c.id)+'<div class="ch-grow">'+esc(c.name)+'</div>'+btn("Modifier","edit-calendar",idAttr(c.id),"small")+'</div>').join("")+'</section><section class="card ch-stack"><h3>Données et sauvegardes</h3><p class="ch-muted">Les données restent dans ce navigateur. Exportez régulièrement une sauvegarde JSON. Aucun compte ou serveur requis.</p><div class="ch-row">'+btn("Exporter les données","export-json","","primary")+btn("Importer les données","import-json")+btn("Exporter l’agenda ICS","export-ics")+'</div><input hidden id="ch-import" type="file" accept=".json,application/json"></section><section class="card"><h3>À propos</h3><p>CHRONERY 0.3.0 — logiciel open source. Licence MIT.</p></section></div>';
+function renderSettingsBase(){
+    return '<div class="ch-stack ch-settings"><section class="card ch-stack"><h3>Préférences</h3><div class="ch-two"><label class="ch-field">Thème<select class="ch-select" id="ch-theme">'+opt("light","Clair",db.settings.theme)+opt("dark","Sombre",db.settings.theme)+'</select></label><label class="ch-field">Vue par défaut<select class="ch-select" id="ch-default-view">'+[["month","Mois"],["week","Semaine"],["day","Jour"],["year","Année"],["list","Liste"]].map(([v,l])=>opt(v,l,db.settings.defaultView)).join("")+'</select></label></div></section><section class="card"><div class="ch-row ch-between"><h3>Calendriers</h3>'+btn("+ Calendrier","new-calendar","","primary")+'</div>'+db.calendars.map(c=>'<div class="ch-line"><input class="ch-check" type="checkbox" aria-label="Afficher '+esc(c.name)+'" data-toggle-calendar="'+esc(c.id)+'" '+(c.visible!==false?"checked":"")+'>'+dot(c.id)+'<div class="ch-grow">'+esc(c.name)+'</div>'+btn("Modifier","edit-calendar",idAttr(c.id),"small")+'</div>').join("")+'</section><section class="card ch-stack"><h3>Données et sauvegardes</h3><p class="ch-muted">Les données restent dans ce navigateur. Exportez régulièrement une sauvegarde JSON. Aucun compte ou serveur requis.</p><div class="ch-row">'+btn("Exporter les données","export-json","","primary")+btn("Importer les données","import-json")+btn("Exporter l’agenda ICS","export-ics")+'</div><input hidden id="ch-import" type="file" accept=".json,application/json"></section><section class="card"><h3>À propos</h3><p>CHRONERY 1.0.0 — logiciel open source. Licence MIT.</p></section></div>';
 }
+const workStart=()=>db.settings.workStart||"09:00";
+const workEnd=()=>db.settings.workEnd||"17:00";
+const minute=s=>{const [h,m]=String(s).split(":").map(Number);return h*60+m;};
+function workDate(d,s){const m=minute(s);return new Date(d.getFullYear(),d.getMonth(),d.getDate(),Math.floor(m/60),m%60);}
+function suggestTaskSlot(task,reference=today()){
+    const estimate=Math.max(15,Math.min(480,Number(task.estimateMinutes)||60));
+    const a=day(reference),limit=task.dueDate&&task.dueDate>=dk(a)?Math.min(+addDays(a,31),+addDays(fromKey(task.dueDate),1)):+addDays(a,31);
+    const all=occurrences(a,new Date(limit));
+    for(const d of listDays(a,new Date(limit))){
+        if(d.getDay()===0||d.getDay()===6)continue;
+        if(db.settings.publicHolidays!==false&&holidays(d.getFullYear()).has(dk(d)))continue;
+        const end=workDate(d,workEnd()),start=workDate(d,workStart());if(end<=start)continue;
+        let cursor=new Date(Math.max(+start,Math.ceil(+reference/900000)*900000));
+        for(const e of all.filter(e=>e.occStart<end&&e.occEnd>start).sort((a,b)=>a.occStart-b.occStart)){
+            if(+cursor+estimate*60000<=+e.occStart&&+cursor+estimate*60000<=+end)break;
+            if(e.occEnd>cursor)cursor=new Date(Math.ceil(+e.occEnd/900000)*900000);
+        }
+        if(+cursor+estimate*60000<=+end)return {start:dt(cursor),end:dt(new Date(+cursor+estimate*60000))};
+    }
+    return null;
+}
+function planTask(id){
+    const t=db.tasks.find(x=>x.id===id);if(!t)return;
+    const slot=suggestTaskSlot(t);
+    if(!slot){notify("Aucun créneau libre trouvé sur les 30 prochains jours ou avant l’échéance.");return;}
+    openEditor("events",null,{title:t.title,notes:t.notes,taskId:t.id,...slot});
+}
+function planningExtras(){
+    const tasks=db.tasks.filter(t=>!t.completed),estimate=tasks.reduce((s,t)=>s+(Number(t.estimateMinutes)||60),0);
+    const linked=new Set(db.events.filter(e=>e.taskId).map(e=>e.taskId));
+    const a=weekStart(today()),b=addDays(a,7),occ=occurrences(a,b);
+    const working=listDays(a,b).filter(d=>d.getDay()!==0&&d.getDay()!==6&&!(db.settings.publicHolidays!==false&&holidays(d.getFullYear()).has(dk(d))));
+    const capacity=Math.max(0,minute(workEnd())-minute(workStart()))*60000*working.length;
+    const busy=working.reduce((sum,d)=>sum+duration(occ,workDate(d,workStart()),workDate(d,workEnd())),0);
+    return '<div class="ch-grid">'+stat("Durée estimée des tâches ouvertes",hours(estimate*60000))+stat("Tâches avec un créneau",tasks.filter(t=>linked.has(t.id)).length)+stat("Capacité de travail cette semaine",hours(capacity))+stat("Temps planifié dans les horaires",hours(busy))+'</div><p class="ch-muted">Créneaux proposés du lundi au vendredi dans vos horaires, hors jours fériés (si activés). Les durées superposées sont cumulées.</p>';
+}
+let reminderLog={};
+try{reminderLog=JSON.parse(localStorage.getItem("chronery.reminders")||"{}")||{};if(typeof reminderLog!=="object")reminderLog={};}catch{}
+async function reminderCheck(){
+    try{
+        db=loadDatabase();const now=today(),until=new Date(+now+86400000+60000);
+        const hits=[];
+        for(const e of occurrences(new Date(+now-60000),until)){
+            const lead=Number(e.reminderMinutes??-1);if(lead<0||!Number.isFinite(lead))continue;
+            const key=e.id+"|"+dt(e.occStart)+"|"+lead;
+            if(+e.occStart-lead*60000<=+now&&+e.occStart>=+now-60000&&!reminderLog[key])hits.push({key,title:e.title,date:time(e.occStart)});
+        }
+        for(const t of db.tasks){if(t.completed||!t.dueDate||!t.reminder)continue;const due=date(t.dueDate+"T"+(t.reminderTime||"09:00"));const key="task|"+t.id+"|"+t.dueDate;if(+due<=+now&&dk(due)===dk(now)&&!reminderLog[key])hits.push({key,title:t.title,date:"Tâche à terminer"});}
+        for(const hit of hits){
+            reminderLog[hit.key]=Date.now();notify("Rappel : "+hit.title+" · "+hit.date);
+            if(db.settings.systemNotifications&&typeof Notification!=="undefined"&&Notification.permission==="granted"){
+                try{const reg=await navigator.serviceWorker?.getRegistration();if(reg)await reg.showNotification("CHRONERY — Rappel",{body:hit.title+" · "+hit.date,tag:hit.key});else new Notification("CHRONERY — Rappel",{body:hit.title+" · "+hit.date,tag:hit.key});}catch{}
+            }
+        }
+        if(hits.length){for(const k of Object.keys(reminderLog))if(Date.now()-reminderLog[k]>31*86400000)delete reminderLog[k];try{localStorage.setItem("chronery.reminders",JSON.stringify(reminderLog));}catch{}}
+    }catch(error){console.warn("Rappels :",error.message);}
+}
+async function enableNotifications(){
+    if(typeof Notification==="undefined"){notify("Notifications non disponibles dans ce navigateur.");return;}
+    const permission=await Notification.requestPermission();
+    updateDatabase(d=>{d.settings.systemNotifications=permission==="granted";});
+    notify(permission==="granted"?"Notifications autorisées.":"Notifications système non autorisées.");
+}
+
+function settingsExtras(){
+    return '<div class="ch-stack ch-settings"><section class="card ch-stack ch-data-info"><h3>Calendriers publics français</h3><div class="ch-extra-controls"><label><input type="checkbox" id="ch-holidays" '+(db.settings.publicHolidays!==false?"checked":"")+'> Jours fériés nationaux (métropole)</label><label>Vacances scolaires <select id="ch-school-zone" class="ch-select ch-filter">'+[["none","Masquées"],["A","Zone A"],["B","Zone B"],["C","Zone C"],["ABC","Zones A, B et C"]].map(([v,l])=>opt(v,l,schoolZone())).join("")+'</select></label>'+btn("Actualiser les dates","refresh-school")+'</div><p class="ch-muted">Vacances : le départ a lieu après la classe, la reprise le matin de la date de fin. Les périodes 2026–2028 dont les deux dates sont publiées sont incluses ; les autres dépendent de l’API officielle. Aucune fête locale supplémentaire.</p><p class="ch-muted">Sources : <a href="'+SCHOOL_INFO+'" target="_blank" rel="noopener">Service Public</a> · <a href="https://data.education.gouv.fr/explore/assets/fr-en-calendrier-scolaire/" target="_blank" rel="noopener">Éducation nationale, Licence Ouverte</a> · <a href="https://www.data.gouv.fr/dataservices/jours-feries" target="_blank" rel="noopener">Jours fériés, data.gouv.fr</a>.</p></section>'+
+    '<section class="card ch-stack"><h3>Horaires et rappels</h3><div class="ch-two"><label class="ch-field">Début de journée de travail<input class="ch-input" type="time" id="ch-work-start" value="'+esc(workStart())+'"></label><label class="ch-field">Fin de journée de travail<input class="ch-input" type="time" id="ch-work-end" value="'+esc(workEnd())+'"></label></div><div class="ch-row">'+btn("Autoriser les notifications","enable-notifications","","primary")+(db.settings.systemNotifications?btn("Désactiver","disable-notifications"):"")+'</div><p class="ch-muted">Les rappels intégrés nécessitent une application ouverte. Les notifications du système nécessitent aussi l’autorisation du navigateur. Aucun rappel garanti lorsque CHRONERY est fermé.</p></section>'+
+    '<section class="card ch-stack"><h3>Importer un calendrier externe</h3><p class="ch-muted">Depuis Google Agenda ou Outlook, exportez un fichier iCalendar (.ics), puis importez-le ci-dessous. Les doublons identifiés par UID et les règles complexes incompatibles sont ignorés.</p><label class="ch-field">Calendrier de destination<select class="ch-select" id="ch-ics-calendar">'+db.calendars.map(c=>opt(c.id,c.name,db.calendars[0]?.id)).join("")+'</select></label><div class="ch-row">'+btn("Importer un fichier ICS","import-ics","","primary")+'</div><input hidden id="ch-ics-file" type="file" accept=".ics,text/calendar"></section>'+
+    '<section class="card ch-stack"><h3>Application et changement d’appareil</h3><p class="ch-muted">CHRONERY est autonome. Après une première visite en ligne et une mise en cache réussie, les fonctions personnelles sont disponibles hors connexion. Pour changer d’appareil, exportez la sauvegarde JSON puis importez-la sur l’autre appareil. Les données restent locales, sans compte.</p><div class="ch-row">'+btn("Installer CHRONERY","install-app")+'</div></section></div>';
+}
+let installPrompt=null;
+window.addEventListener("beforeinstallprompt",event=>{event.preventDefault();installPrompt=event;});
+async function installApp(){
+    if(installPrompt){await installPrompt.prompt();installPrompt=null;}
+    else notify("Si votre navigateur le permet : menu du navigateur → Installer CHRONERY / Ajouter à l’écran d’accueil.");
+}
+
+function renderPlanning(){return '<div class="ch-stack">'+planningExtras()+renderPlanningBase()+'</div>';}
+function statsExtras(){
+    const a=monthStart(statsMonth),b=monthEnd(a),events=occurrences(a,b),tasks=db.tasks;
+    const days=listDays(a,b).filter(d=>d.getDay()!==0&&d.getDay()!==6&&!(db.settings.publicHolidays!==false&&holidays(d.getFullYear()).has(dk(d))));
+    const capacity=Math.max(0,minute(workEnd())-minute(workStart()))*60000*days.length;
+    const planned=days.reduce((sum,d)=>sum+duration(events,workDate(d,workStart()),workDate(d,workEnd())),0);
+    const weeks=[];for(let start=weekStart(a);start<b;start=addDays(start,7)){const x=new Date(Math.max(+a,+start)),y=new Date(Math.min(+b,+addDays(start,7)));weeks.push({n:isoWeek(start),ms:duration(events,x,y)});}
+    const max=Math.max(1,...weeks.map(w=>w.ms)),total=tasks.length,done=tasks.filter(t=>t.completed).length;
+    return '<div class="ch-grid">'+stat("Capacité de travail du mois",hours(capacity))+stat("Planifié dans les horaires",hours(planned))+stat("Taux de charge",capacity?Math.round(planned/capacity*100)+" %":"—")+stat("Taux de tâches terminées (total)",total?Math.round(done/total*100)+" %":"—")+'</div><div class="ch-two"><section class="card"><h3>Temps par semaine dans le mois</h3>'+weeks.map(w=>'<div class="ch-line"><span>Semaine '+w.n+'</span><div class="ch-grow"><div class="ch-bar"><span style="width:'+(w.ms/max*100)+'%"></span></div></div><strong>'+esc(hours(w.ms))+'</strong></div>').join("")+'</section><section class="card"><h3>Tâches ouvertes par priorité</h3>'+Object.entries(pri).map(([v,l])=>{const n=tasks.filter(t=>!t.completed&&(t.priority||"normal")===v).length;return '<div class="ch-line"><div class="ch-grow"><strong>'+esc(l)+'</strong></div><strong>'+n+'</strong></div>';}).join("")+'<p class="ch-muted">Situation actuelle, toutes dates confondues.</p></section></div>';
+}
+function renderStats(){return '<div class="ch-stack"><div class="ch-report">'+btn("Exporter le mois en CSV","export-report","","primary")+btn("Imprimer / PDF","print-report")+'</div>'+renderStatsBase()+statsExtras()+'</div>';}
+function renderSettings(){return '<div class="ch-stack">'+renderSettingsBase()+settingsExtras()+'</div>';}
 function render(){
     try{
         db=loadDatabase();
@@ -335,6 +530,7 @@ function render(){
         const functions={accueil:renderHome,agenda:renderAgenda,taches:renderTasks,planification:renderPlanning,statistiques:renderStats,parametres:renderSettings};
         const focus=document.activeElement,wasSearch=focus?.id==="ch-search",cursor=wasSearch?focus.selectionStart:0,scroll=$("ch-time-scroll")?.scrollTop;
         $("page-content").innerHTML=functions[current]();
+        if(current==="agenda")setTimeout(()=>refreshSchool(selected.getFullYear()),0);
         if(wasSearch){$("ch-search")?.focus();$("ch-search")?.setSelectionRange(cursor,cursor);}
         if($("ch-time-scroll"))$("ch-time-scroll").scrollTop=scroll??7*48;
     }catch(error){$("page-content").textContent="Erreur de lecture des données : "+error.message;console.error(error);}
@@ -360,10 +556,10 @@ function openEditor(collection,id=null,defaults={}){
     if(collection==="events"){
         let start=defaults.start||i.start||dk(selected)+"T09:00",end=defaults.end||i.end||dt(new Date(date(start).getTime()+3600000));
         title=id?"Modifier l’événement":"Nouvel événement";
-        fields=field("Titre","title","text",i.title,"required maxlength=200",true)+selectField("Calendrier","calendarId",db.calendars.map(c=>opt(c.id,c.name,i.calendarId||db.calendars[0]?.id)).join(""))+selectField("Type","allDay",opt("no","Horaire",i.allDay?"yes":"no")+opt("yes","Journée entière",i.allDay?"yes":"no"))+field("Début","start","datetime-local",start,"required")+field("Fin (exclusive)","end","datetime-local",end,"required")+selectField("Répétition","repeat",[["none","Jamais"],["daily","Tous les jours"],["weekly","Chaque semaine"],["monthly","Chaque mois"]].map(([v,l])=>opt(v,l,i.repeat||"none")).join(""))+field("Répéter jusqu’au (facultatif)","repeatUntil","date",i.repeatUntil||"")+field("Lieu","location","text",i.location||"","maxlength=200",true)+notesField(i.notes);
+        fields=field("Titre","title","text",i.title,"required maxlength=200",true)+selectField("Calendrier","calendarId",db.calendars.map(c=>opt(c.id,c.name,i.calendarId||db.calendars[0]?.id)).join(""))+selectField("Type","allDay",opt("no","Horaire",i.allDay?"yes":"no")+opt("yes","Journée entière",i.allDay?"yes":"no"))+field("Début","start","datetime-local",start,"required")+field("Fin (exclusive)","end","datetime-local",end,"required")+selectField("Répétition","repeat",[["none","Jamais"],["daily","Tous les jours"],["weekly","Chaque semaine"],["monthly","Chaque mois"],["yearly","Chaque année"]].map(([v,l])=>opt(v,l,i.repeat||"none")).join(""))+field("Intervalle (1 = chaque période)","repeatInterval","number",i.repeatInterval||1,"min=1 max=365")+field("Répéter jusqu’au (facultatif)","repeatUntil","date",i.repeatUntil||"")+field("Nombre d’occurrences (0 = illimité)","repeatCount","number",i.repeatCount||0,"min=0 max=10000")+'<div class="ch-week-days">'+[1,2,3,4,5,6,0].map((n,j)=>'<label><input type="checkbox" name="repeatDays" value="'+n+'" '+(Array.isArray(i.repeatDays)&&i.repeatDays.includes(n)?"checked":"")+'>'+weekdays[j]+'</label>').join("")+'<span class="ch-muted">Jours personnalisés pour répétition hebdomadaire (aucun = jour du début).</span></div>'+field("Dates exclues (AAAA-MM-JJ, virgules)","repeatExclusions","text",(i.repeatExclusions||[]).join(", "),"",true)+selectField("Rappel", "reminderMinutes", [[-1,"Aucun"],[0,"À l’heure"],[5,"5 minutes avant"],[15,"15 minutes avant"],[30,"30 minutes avant"],[60,"1 heure avant"],[1440,"1 jour avant"]].map(([v,l])=>opt(String(v),l,String(i.reminderMinutes??-1))).join(""))+field("Lieu","location","text",i.location||"","maxlength=200",true)+notesField(i.notes);
     }else if(collection==="tasks"){
         title=id?"Modifier la tâche":"Nouvelle tâche";
-        fields=field("Titre","title","text",i.title,"required maxlength=200",true)+field("Échéance","dueDate","date",i.dueDate||"")+selectField("Priorité","priority",Object.entries(pri).map(([v,l])=>opt(v,l,i.priority||"normal")).join(""))+notesField(i.notes);
+        fields=field("Titre","title","text",i.title,"required maxlength=200",true)+field("Échéance","dueDate","date",i.dueDate||"")+selectField("Priorité","priority",Object.entries(pri).map(([v,l])=>opt(v,l,i.priority||"normal")).join(""))+field("Durée estimée (minutes)","estimateMinutes","number",i.estimateMinutes||60,"min=15 max=480 step=15 required")+selectField("Rappel échéance","reminder",opt("no","Non",i.reminder?"yes":"no")+opt("yes","Oui",i.reminder?"yes":"no"))+field("Heure du rappel","reminderTime","time",i.reminderTime||"09:00")+notesField(i.notes);
     }else if(collection==="objectives"){
         title=id?"Modifier l’objectif":"Nouvel objectif";
         fields=field("Titre","title","text",i.title,"required maxlength=200",true)+field("Échéance","dueDate","date",i.dueDate||"")+field("Avancement (%)","progress","number",i.progress||0,"min=0 max=100 required")+notesField(i.notes);
@@ -381,6 +577,8 @@ function openEditor(collection,id=null,defaults={}){
             if(all&&form.elements.end.value<=form.elements.start.value)form.elements.end.value=dk(addDays(fromKey(form.elements.start.value),1));
         }
         form.elements.allDay.addEventListener("change",syncDay);syncDay();
+        function syncRepeat(){const repeat=form.elements.repeat.value;for(const name of ["repeatInterval","repeatUntil","repeatCount","repeatExclusions"])form.elements[name].closest("label").classList.toggle("ch-hidden",repeat==="none");form.querySelector(".ch-week-days").classList.toggle("ch-hidden",repeat!=="weekly");}
+        form.elements.repeat.addEventListener("change",syncRepeat);syncRepeat();
         form.addEventListener("input",()=>{
             const a=date(form.elements.start.value),b=date(form.elements.end.value);
             if(!Number.isFinite(+a)||!Number.isFinite(+b)||b<=a){$("ch-warning").textContent="La fin doit être après le début.";return;}
@@ -394,10 +592,13 @@ function openEditor(collection,id=null,defaults={}){
             if(collection==="events"){
                 const allDay=values.allDay==="yes",start=values.start+(allDay?"T00:00":""),end=values.end+(allDay?"T00:00":"");
                 if(!(date(end)>date(start)))throw Error("La fin doit être après le début.");
-                if(values.repeatUntil&&values.repeatUntil<start.slice(0,10))throw Error("La récurrence ne peut pas se terminer avant le début.");
-                data={title:values.title.trim(),calendarId:values.calendarId,allDay,start,end,repeat:values.repeat,repeatUntil:values.repeat==="none"?"":values.repeatUntil,location:values.location,notes:values.notes};
+                if(!allDay&&occurrences(date(start),date(end)).some(e=>e.id!==id&&!e.allDay)&&!confirm("Un événement chevauche ce créneau. Enregistrer quand même ?"))return;
+                if(values.repeat!=="none"&&values.repeatUntil&&values.repeatUntil<start.slice(0,10))throw Error("La récurrence ne peut pas se terminer avant le début.");
+                if(values.repeat!=="none"&&values.repeatUntil&&Number(values.repeatCount)>0)throw Error("Choisissez une date de fin OU un nombre d’occurrences.");
+                const exclusions=(values.repeatExclusions||"").split(",").map(x=>x.trim()).filter(Boolean);if(exclusions.some(x=>!/^\d{4}-\d{2}-\d{2}$/.test(x)||dk(fromKey(x))!==x))throw Error("Dates exclues : format AAAA-MM-JJ.");
+                data={title:values.title.trim(),calendarId:values.calendarId,allDay,start,end,repeat:values.repeat,repeatUntil:values.repeat==="none"?"":values.repeatUntil,repeatInterval:Number(values.repeatInterval)||1,repeatCount:Number(values.repeatCount)||0,repeatDays:new FormData(form).getAll("repeatDays").map(Number),repeatExclusions:exclusions,reminderMinutes:Number(values.reminderMinutes),location:values.location,notes:values.notes};
                 if(defaults.taskId)data.taskId=defaults.taskId;
-            }else if(collection==="tasks")data={title:values.title.trim(),dueDate:values.dueDate,priority:values.priority,notes:values.notes,completed:!!original?.completed};
+            }else if(collection==="tasks")data={title:values.title.trim(),dueDate:values.dueDate,priority:values.priority,estimateMinutes:Number(values.estimateMinutes)||60,reminder:values.reminder==="yes",reminderTime:values.reminderTime||"09:00",notes:values.notes,completed:!!original?.completed};
             else if(collection==="objectives")data={title:values.title.trim(),dueDate:values.dueDate,progress:Number(values.progress),notes:values.notes};
             else data={name:values.name.trim(),color:safeColor(values.color),visible:original?.visible!==false};
             if(!(data.title||data.name))throw Error("Le nom est obligatoire.");
@@ -417,14 +618,124 @@ function exportIcs(){
     for(const e of db.events){
         const s=date(e.start),end=date(e.end);if(!Number.isFinite(+s)||!Number.isFinite(+end))continue;
         const dateFormat=d=>dk(d).replace(/-/g,""),timeFormat=d=>dt(d).replace(/[-:]/g,"")+"00";
-        lines.push("BEGIN:VEVENT","UID:"+icsEscape(e.id)+"@chronery","DTSTAMP:"+new Date().toISOString().replace(/[-:]/g,"").replace(/\.\d+Z$/,"Z"),"SUMMARY:"+icsEscape(e.title),"DESCRIPTION:"+icsEscape(e.notes),"LOCATION:"+icsEscape(e.location));
+        lines.push("BEGIN:VEVENT","UID:"+icsEscape(e.icsUid||e.id+"@chronery"),"DTSTAMP:"+new Date().toISOString().replace(/[-:]/g,"").replace(/\.\d+Z$/,"Z"),"SUMMARY:"+icsEscape(e.title),"DESCRIPTION:"+icsEscape(e.notes),"LOCATION:"+icsEscape(e.location));
         if(e.allDay)lines.push("DTSTART;VALUE=DATE:"+dateFormat(s),"DTEND;VALUE=DATE:"+dateFormat(end));else lines.push("DTSTART:"+timeFormat(s),"DTEND:"+timeFormat(end));
-        if(["daily","weekly","monthly"].includes(e.repeat))lines.push("RRULE:FREQ="+e.repeat.toUpperCase()+(e.repeatUntil?";UNTIL="+e.repeatUntil.replace(/-/g,"")+(e.allDay?"":"T235959"):""));
+        if(["daily","weekly","monthly","yearly"].includes(e.repeat)){let r="RRULE:FREQ="+e.repeat.toUpperCase();if(Number(e.repeatInterval)>1)r+=";INTERVAL="+Number(e.repeatInterval);if(e.repeat==="weekly"&&e.repeatDays?.length)r+=";BYDAY="+e.repeatDays.map(v=>ICS_DAYS[v]).join(",");if(Number(e.repeatCount)>0)r+=";COUNT="+Number(e.repeatCount);else if(e.repeatUntil)r+=";UNTIL="+e.repeatUntil.replace(/-/g,"")+(e.allDay?"":"T235959");lines.push(r);if(e.repeatExclusions?.length)lines.push((e.allDay?"EXDATE;VALUE=DATE:":"EXDATE:")+e.repeatExclusions.map(x=>x.replace(/-/g,"")+(e.allDay?"":"T"+pad(s.getHours())+pad(s.getMinutes())+"00")).join(","));}
         lines.push("END:VEVENT");
     }
-    lines.push("END:VCALENDAR");download("chronery.ics",lines.join("\r\n")+"\r\n","text/calendar;charset=utf-8");
+    lines.push("END:VCALENDAR");const folded=lines.map(line=>{let chunk="",bytes=0,result=[];for(const c of line){const n=new TextEncoder().encode(c).length;if(bytes+n>75){result.push(chunk);chunk=" ";bytes=1;}chunk+=c;bytes+=n;}result.push(chunk);return result.join("\r\n");});download("chronery.ics",folded.join("\r\n")+"\r\n","text/calendar;charset=utf-8");
 }
+/* Import iCalendar (Google Agenda, Outlook et autres exporteurs ICS). */
+const ICS_DAYS=["SU","MO","TU","WE","TH","FR","SA"];
+const TZ_MAP={"Romance Standard Time":"Europe/Paris","W. Europe Standard Time":"Europe/Berlin","GMT Standard Time":"Europe/London","Central Europe Standard Time":"Europe/Budapest","Eastern Standard Time":"America/New_York","Pacific Standard Time":"America/Los_Angeles"};
+const icsUnescape=s=>String(s||"").replace(/\\([nN,;\\])/g,(_,v)=>v==="n"||v==="N"?"\n":v);
+function icsProperty(line){
+    const idx=line.indexOf(":");if(idx<0)return null;
+    const [name,...params]=line.slice(0,idx).split(";");
+    const p={};for(const item of params){const i=item.indexOf("=");if(i>0)p[item.slice(0,i).toUpperCase()]=item.slice(i+1).replace(/^"|"$/g,"");}
+    return {name:name.toUpperCase(),params:p,value:line.slice(idx+1)};
+}
+function zonedDate(parts,tz){
+    const [y,m,d,h,mi,se]=parts;
+    let instant=Date.UTC(y,m-1,d,h,mi,se);
+    const fmt=new Intl.DateTimeFormat("en-US",{timeZone:TZ_MAP[tz]||tz,year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",second:"2-digit",hourCycle:"h23"});
+    const target=instant;
+    for(let i=0;i<4;i++){const o=Object.fromEntries(fmt.formatToParts(new Date(instant)).map(p=>[p.type,p.value]));const got=Date.UTC(+o.year,+o.month-1,+o.day,+o.hour,+o.minute,+o.second);const delta=target-got;if(!delta)return new Date(instant);instant+=delta;}
+    throw Error("Heure de fuseau ambiguë ou inexistante");
+}
+function icsDate(prop){
+    if(!prop)throw Error("Date absente");
+    const v=prop.value.trim(),m=v.match(/^(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2})(\d{2})?(Z)?)?$/i);
+    if(!m)throw Error("Date non compatible");
+    const parts=[+m[1],+m[2],+m[3],+(m[4]||0),+(m[5]||0),+(m[6]||0)];
+    const check=new Date(Date.UTC(parts[0],parts[1]-1,parts[2],parts[3],parts[4],parts[5]));if(check.getUTCFullYear()!==parts[0]||check.getUTCMonth()+1!==parts[1]||check.getUTCDate()!==parts[2]||check.getUTCHours()!==parts[3]||check.getUTCMinutes()!==parts[4]||check.getUTCSeconds()!==parts[5])throw Error("Date invalide");
+    const allDay=!m[4],tz=prop.params.TZID;
+    let d;if(allDay)d=new Date(parts[0],parts[1]-1,parts[2]);else if(m[7])d=new Date(Date.UTC(parts[0],parts[1]-1,parts[2],parts[3],parts[4],parts[5]));else if(tz)d=zonedDate(parts,tz);else d=new Date(parts[0],parts[1]-1,parts[2],parts[3],parts[4],parts[5]);
+    if(!Number.isFinite(+d))throw Error("Date invalide");return {d,allDay};
+}
+function parseIcs(raw,calendarId){
+    const lines=raw.replace(/\r?\n[ \t]/g,"").split(/\r?\n/);const items=[],skipped=[],blockedUids=new Set();let event=null,nesting=0;
+    for(const line of lines){
+        if(line.trim()==="BEGIN:VEVENT"){event=[];nesting=0;continue;}
+        if(!event)continue;
+        if(line.startsWith("BEGIN:")){nesting++;continue;}
+        if(line.trim()==="END:VEVENT"&&nesting===0){
+            const get=name=>event.find(p=>p.name===name),title=icsUnescape(get("SUMMARY")?.value||"Sans titre");
+            try{
+                if(get("RECURRENCE-ID")&&get("UID")?.value)blockedUids.add(get("UID").value);
+                if(get("RECURRENCE-ID")||get("RDATE")||get("EXRULE")||get("DURATION")||get("STATUS")?.value==="CANCELLED")throw Error("Exception ou format avancé non compatible");
+                const a=icsDate(get("DTSTART")),b=get("DTEND")?icsDate(get("DTEND")):{d:a.allDay?addDays(a.d,1):null};
+                if(!b.d||b.d<=a.d)throw Error("Fin absente ou invalide");
+                let repeat="none",repeatInterval=1,repeatDays=[],repeatUntil="",repeatCount=0,repeatExclusions=[];
+                const r=get("RRULE");if(r){
+                    const sourceZone=get("DTSTART")?.params?.TZID;const browserZone=Intl.DateTimeFormat().resolvedOptions().timeZone;
+                    if(!a.allDay&&((sourceZone&&(TZ_MAP[sourceZone]||sourceZone)!==browserZone)||(get("DTSTART").value.endsWith("Z")&&browserZone!=="UTC")))throw Error("Série dans un autre fuseau : import non compatible");
+                    const rules=Object.fromEntries(r.value.split(";").map(x=>x.split("=")));
+                    const supported=["FREQ","INTERVAL","BYDAY","UNTIL","COUNT","WKST"];
+                    if(Object.keys(rules).some(k=>!supported.includes(k))||!["DAILY","WEEKLY","MONTHLY","YEARLY"].includes(rules.FREQ)||rules.WKST&&rules.WKST!=="MO")throw Error("Récurrence avancée non compatible");
+                    repeat=rules.FREQ.toLowerCase();repeatInterval=Number(rules.INTERVAL||1);
+                    if(!Number.isInteger(repeatInterval)||repeatInterval<1||repeatInterval>365)throw Error("Intervalle non compatible");
+                    if(rules.BYDAY){if(repeat!=="weekly"||rules.BYDAY.split(",").some(x=>!ICS_DAYS.includes(x)))throw Error("Règle BYDAY non compatible");repeatDays=rules.BYDAY.split(",").map(x=>ICS_DAYS.indexOf(x));}
+                    if(rules.COUNT){repeatCount=Number(rules.COUNT);if(!Number.isInteger(repeatCount)||repeatCount<1||repeatCount>10000)throw Error("Nombre de répétitions non compatible");}
+                    if(rules.UNTIL)repeatUntil=dk(icsDate({value:rules.UNTIL,params:{TZID:get("DTSTART")?.params?.TZID}}).d);
+                    if(repeatCount&&repeatUntil)throw Error("Double limite de répétition");
+                    for(const ex of event.filter(p=>p.name==="EXDATE"))for(const v of ex.value.split(","))repeatExclusions.push(dk(icsDate({...ex,value:v}).d));
+                }
+                items.push({title,calendarId,allDay:a.allDay,start:dt(a.d),end:dt(b.d),repeat,repeatInterval,repeatDays,repeatUntil,repeatCount,repeatExclusions,location:icsUnescape(get("LOCATION")?.value),notes:icsUnescape(get("DESCRIPTION")?.value),icsUid:get("UID")?.value||""});
+            }catch(error){skipped.push({title,reason:error.message});}
+            event=null;continue;
+        }
+        if(line.startsWith("END:")){nesting=Math.max(0,nesting-1);continue;}
+        if(!nesting){const p=icsProperty(line);if(p)event.push(p);}
+    }
+    const accepted=items.filter(e=>{if(e.icsUid&&blockedUids.has(e.icsUid)){skipped.push({title:e.title,reason:"Série avec occurrences modifiées : import non compatible"});return false;}return true;});
+    return {items:accepted,skipped};
+}
+async function importIcsFile(file){
+    if(file.size>15*1024*1024)throw Error("Fichier ICS trop volumineux (15 Mo maximum).");
+    const calendarId=$("ch-ics-calendar")?.value||db.calendars[0]?.id;
+    const {items,skipped}=parseIcs(await file.text(),calendarId);
+    const known=new Set(loadDatabase().events.map(e=>e.icsUid||e.id+"@chronery"));
+    let duplicates=0;const additions=[];
+    for(const i of items){if(i.icsUid&&known.has(i.icsUid)){duplicates++;continue;}if(i.icsUid)known.add(i.icsUid);additions.push(i);}
+    if(!additions.length){notify("Aucun événement ajouté : "+duplicates+" doublon(s), "+skipped.length+" incompatible(s).");return;}
+    if(!confirm("Importer "+additions.length+" événement(s) ? "+duplicates+" doublon(s) et "+skipped.length+" incompatible(s) seront ignorés."))return;
+    updateDatabase(d=>{for(const i of additions)d.events.push({...i,id:crypto.randomUUID(),createdAt:new Date().toISOString()});});
+    if(skipped.length)download("chronery-import-ignores.txt",skipped.map(x=>x.title+" : "+x.reason).join("\n"),"text/plain;charset=utf-8");
+    notify(additions.length+" événement(s) importé(s).");
+}
+function validateBackup(raw){
+    const d=JSON.parse(raw);
+    if(!d||d.version!==1||!d.settings||typeof d.settings!=="object")throw Error("Sauvegarde incompatible.");
+    for(const c of ["events","tasks","objectives","calendars"]){
+        if(!Array.isArray(d[c]))throw Error("Collection manquante : "+c);
+        if(new Set(d[c].map(i=>i?.id)).size!==d[c].length||d[c].some(i=>!i||typeof i.id!=="string"||!i.id))throw Error("Identifiants invalides : "+c);
+    }
+    const validDate=s=>typeof s==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(s)&&dk(fromKey(s))===s;
+    if(!d.calendars.length||d.calendars.some(c=>typeof c.name!=="string"||!/^#[0-9a-f]{6}$/i.test(c.color||"")))throw Error("Calendriers invalides.");
+    if(d.events.some(e=>typeof e.title!=="string"||!Number.isFinite(+date(e.start))||!(date(e.end)>date(e.start))||typeof e.allDay!=="boolean"||!["none","daily","weekly","monthly","yearly",undefined].includes(e.repeat)))throw Error("Événements invalides.");
+    if(d.tasks.some(t=>typeof t.title!=="string"||(t.dueDate&&!validDate(t.dueDate))))throw Error("Tâches invalides.");
+    if(d.objectives.some(o=>typeof o.title!=="string"||(o.dueDate&&!validDate(o.dueDate))))throw Error("Objectifs invalides.");
+    return d;
+}
+function csvCell(value){
+    const s=String(value??"");return '"'+(/^[=+\-@\t\r]/.test(s)?"'":"")+s.replace(/"/g,'""')+'"';
+}
+function exportReport(){
+    const a=monthStart(statsMonth),b=monthEnd(a),occ=occurrences(a,b);
+    const rows=[["Date de début","Date de fin","Titre","Calendrier","Durée dans le mois (h)","Journée entière"]];
+    for(const e of occ)rows.push([dt(e.occStart),dt(e.occEnd),e.title,cal(e.calendarId).name,e.allDay?"":(duration([e],a,b)/3600000).toFixed(2).replace(".",","),e.allDay?"Oui":"Non"]);
+    download("chronery-rapport-"+dk(a).slice(0,7)+".csv","\uFEFF"+rows.map(r=>r.map(csvCell).join(";")).join("\r\n"),"text/csv;charset=utf-8");
+}
+
 const actions={
+    "refresh-school":()=>{schoolAttempt.clear();return refreshSchool(selected.getFullYear(),true).then(()=>notify("Actualisation terminée ; les données en cache sont conservées si la source est indisponible."));},
+    "enable-notifications":enableNotifications,
+    "disable-notifications":()=>updateDatabase(d=>{d.settings.systemNotifications=false;}),
+    "import-ics":()=>$("ch-ics-file")?.click(),
+    "export-report":exportReport,
+    "print-report":()=>window.print(),
+    "install-app":installApp,
     "open-week":el=>{selected=fromKey(el.dataset.date);view="week";render();},
     "open-month":el=>{selected=fromKey(el.dataset.date);view="month";render();},
     "home-week-prev":()=>{dashboardWeekOffset--;render();},
@@ -441,7 +752,7 @@ const actions={
     "previous":()=>move(-1),"next":()=>move(1),
     "new-task":()=>openEditor("tasks"),"edit-task":el=>openEditor("tasks",el.dataset.id),
     "task-filter":el=>{taskFilter=el.dataset.filter;render();},
-    "plan-task":el=>{const t=db.tasks.find(x=>x.id===el.dataset.id);if(t){let d=t.dueDate&&t.dueDate>=dk(today())?t.dueDate:dk(today());openEditor("events",null,{title:t.title,start:d+"T09:00",notes:t.notes,taskId:t.id});}},
+    "plan-task":el=>planTask(el.dataset.id),
     "new-objective":()=>openEditor("objectives"),"edit-objective":el=>openEditor("objectives",el.dataset.id),
     "new-calendar":()=>openEditor("calendars"),"edit-calendar":el=>openEditor("calendars",el.dataset.id),
     "stats-prev":()=>{statsMonth=new Date(statsMonth.getFullYear(),statsMonth.getMonth()-1,1);render();},
@@ -471,7 +782,7 @@ function move(n){
 }
 document.addEventListener("click",e=>{
     const action=e.target.closest("[data-action]");
-    if(action){try{actions[action.dataset.action]?.(action);}catch(error){notify(error.message);}return;}
+    if(action){try{Promise.resolve(actions[action.dataset.action]?.(action)).catch(error=>notify(error.message));}catch(error){notify(error.message);}return;}
     const lane=e.target.closest("[data-timeline]");
     if(lane){const y=e.clientY-lane.getBoundingClientRect().top,m=Math.max(0,Math.min(1380,Math.floor(y/.8/15)*15));openEditor("events",null,{start:lane.dataset.timeline+"T"+pad(Math.floor(m/60))+":"+pad(m%60)});}
 });
@@ -481,6 +792,10 @@ document.addEventListener("change",async e=>{
     try{
         if(el.dataset.toggleTask){updateItem("tasks",el.dataset.toggleTask,{completed:el.checked});}
         else if(el.dataset.toggleCalendar){updateItem("calendars",el.dataset.toggleCalendar,{visible:el.checked});}
+        else if(el.id==="ch-holidays"){updateDatabase(d=>{d.settings.publicHolidays=el.checked;});}
+        else if(el.id==="ch-school-zone"){updateDatabase(d=>{d.settings.schoolZone=el.value;});}
+        else if(el.id==="ch-work-start"||el.id==="ch-work-end"){const start=el.id==="ch-work-start"?el.value:workStart(),end=el.id==="ch-work-end"?el.value:workEnd();if(!start||!end||minute(end)<=minute(start)){render();throw Error("La fin des horaires doit suivre le début.");}updateDatabase(d=>{d.settings.workStart=start;d.settings.workEnd=end;});}
+        else if(el.id==="ch-ics-file"&&el.files[0]){const file=el.files[0];el.value="";await importIcsFile(file);}
         else if(el.id==="ch-goto-date"&&el.value){selected=fromKey(el.value);render();}
         else if(el.id==="ch-calendar-filter"){calendarFilter=el.value;render();}
         else if(el.id==="ch-theme"){updateDatabase(d=>{d.settings.theme=el.value;});}
@@ -488,7 +803,8 @@ document.addEventListener("change",async e=>{
         else if(el.id==="ch-import"&&el.files[0]){
             const file=el.files[0];el.value="";
             const raw=await file.text();
-            if(confirm("Remplacer toutes les données actuelles par cette sauvegarde ?")){importDatabase(raw);notify("Sauvegarde restaurée.");}
+            const restored=validateBackup(raw);
+            if(confirm("Restaurer "+restored.events.length+" événement(s), "+restored.tasks.length+" tâche(s) et "+restored.objectives.length+" objectif(s) ? Toutes les données locales actuelles seront remplacées.")){importDatabase(raw);view=["day","week","month","year","list"].includes(restored.settings.defaultView)?restored.settings.defaultView:"month";render();notify("Sauvegarde restaurée.");}
         }
     }catch(error){notify("Erreur : "+error.message);}
 });
@@ -549,3 +865,11 @@ window.addEventListener("chronery:data-changed",render);
 try{const initial=loadDatabase();if(["day","week","month","year","list"].includes(initial.settings.defaultView))view=initial.settings.defaultView;}catch(error){console.error(error);}
 route();
 setInterval(()=>{if(!$("ch-dialog")&&!dragId)render();},60000);
+
+/* Installation hors-ligne : les fichiers complémentaires sont à la racine du dépôt. */
+if(typeof navigator!=="undefined"&&"serviceWorker" in navigator&&location.protocol==="https:"){
+    const base=new URL("../",import.meta.url);
+    const manifest=document.createElement("link");manifest.rel="manifest";manifest.href=new URL("manifest.webmanifest",base).href;document.head.append(manifest);
+    navigator.serviceWorker.register(new URL("sw.js",base)).catch(error=>console.warn("Mode hors ligne :",error));
+}
+if(typeof navigator!=="undefined"){reminderCheck();setInterval(reminderCheck,30000);document.addEventListener("visibilitychange",()=>{if(!document.hidden)reminderCheck();});}
