@@ -1,4 +1,4 @@
-/* CHRONERY — version 0.2.0
+/* CHRONERY — version 0.2.1
  * Application complète : remplacer uniquement js/app.js.
  * Conserve la base chronery.database et le module storage.js existant.
  */
@@ -39,6 +39,66 @@ html,body{width:100%;margin:0;max-width:100%;overflow-x:hidden}.app-layout{displ
 @media(max-width:1050px){.sidebar{gap:12px;padding:10px 16px}.brand h1{font-size:19px}#navigation a{padding:8px;font-size:13px}.workspace{padding:20px}.ch-period{font-size:18px}}
 @media(max-width:760px){.sidebar{position:relative;flex-direction:column;align-items:stretch;gap:8px}.brand{text-align:center}#navigation{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}#navigation a{text-align:center;white-space:normal;padding:8px 3px;font-size:12px}.workspace{padding:13px}.header{margin-bottom:13px}.ch-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.ch-two{grid-template-columns:minmax(0,1fr)}.ch-cell{min-height:88px;padding:2px}.ch-event{font-size:10px;padding:3px}.ch-calendar-toolbar{padding:9px}.ch-search{max-width:none}.ch-stat strong{font-size:24px}.card{padding:14px}.ch-cal{padding:0}.ch-heading{font-size:23px}}
 @media(max-width:390px){.workspace{padding:8px}.ch-cell{min-height:76px}.ch-day-num{padding:3px}.ch-add-day{padding:0 2px}.ch-event{font-size:9px}.ch-btn{padding:7px 9px;font-size:12px}.ch-modal{padding:15px}}
+`;
+style.textContent += `
+/* Tableau de bord 0.2.1 : navigation et zones centrées */
+#app .sidebar{flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:13px 20px}
+#app .brand{width:100%;text-align:center}
+#app .brand h1{font-size:24px;letter-spacing:3.5px}
+#app #navigation{width:100%;justify-content:center;align-items:center}
+#app #navigation a{padding:9px 16px;text-align:center}
+#app .workspace{padding:23px 30px}
+#app .header{flex-direction:column;justify-content:center;align-items:center;text-align:center;gap:4px;padding-bottom:15px;margin-bottom:18px}
+#app #page-title{font-size:28px;letter-spacing:-.7px}
+#app #current-date{text-transform:capitalize;font-size:13px}
+#app:has(#navigation a[data-page="accueil"].active) #page-content{max-width:1280px;margin:0 auto}
+.ch-dashboard-pro{display:grid;gap:17px}
+.ch-dash-actions{display:flex;flex-wrap:wrap;justify-content:center;gap:9px;margin-bottom:2px}
+.ch-dash-kpis{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px}
+#app .ch-dash-kpi{padding:18px 9px;min-height:132px;text-align:center;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;border-top:3px solid #368b78}
+#app .ch-dash-kpi.alert{border-top-color:#bd5353}
+.ch-dash-kpi strong{font-size:32px;line-height:1.13;font-weight:750;letter-spacing:-.9px;color:var(--text);overflow-wrap:anywhere}
+.ch-dash-kpi.alert strong{color:#cb5656}
+.ch-dash-label{font-size:12px;font-weight:650;color:var(--text)}
+.ch-dash-detail{font-size:11px;color:var(--muted);max-width:100%}
+.ch-dash-columns{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(0,1fr);gap:16px;align-items:stretch}
+.ch-dash-two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+#app .ch-dash-panel{padding:18px 20px;min-width:0}
+.ch-dash-panel-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:14px;flex-wrap:wrap}
+.ch-dash-panel-head h3{font-size:16px;font-weight:750;text-align:left;letter-spacing:-.2px}
+.ch-dash-panel-head p{margin:4px 0 0;text-transform:capitalize}
+.ch-dash-week-nav{gap:4px}
+.ch-dash-week-total{text-align:center;margin:10px 0 16px;display:grid;gap:4px}
+.ch-dash-week-total strong{font-size:29px;font-weight:750;letter-spacing:-.7px}
+.ch-dash-week-total span{font-size:12px;color:var(--muted)}
+.ch-dash-chart{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:9px;align-items:end}
+.ch-dash-day{font:inherit;border:0;background:transparent;color:var(--text);display:grid;gap:5px;justify-items:center;min-width:0;padding:4px;border-radius:8px;cursor:pointer}
+.ch-dash-day:hover{background:var(--background)}
+.ch-dash-day.current{background:color-mix(in srgb,var(--accent) 10%,var(--surface))}
+.ch-dash-chart-value{font-size:11px;font-weight:650;white-space:nowrap}
+.ch-dash-track{width:min(35px,90%);height:105px;background:var(--background);border-radius:5px;position:relative;overflow:hidden;border:1px solid var(--border)}
+.ch-dash-track span{position:absolute;bottom:0;left:0;right:0;background:#368b78;border-radius:4px;min-height:0}
+.ch-dash-day.current .ch-dash-track span{background:#236453}
+.ch-dash-dayname{font-size:12px;font-weight:650;text-transform:capitalize}
+.ch-dash-day small{color:var(--muted);font-size:11px}
+.ch-dash-note{text-align:center;margin-top:12px;font-size:11px}
+.ch-dash-allocation{margin:13px 0}
+.ch-dash-allocation .ch-row{font-size:13px}
+.ch-dash-allocation .ch-bar,.ch-dash-objective .ch-bar{margin-top:7px}
+.ch-dash-divider{height:1px;background:var(--border);margin:18px 0}
+.ch-dash-panel>.ch-bar{margin-top:8px}
+.ch-dash-event{display:flex;gap:10px;align-items:center;padding:11px 0;border-bottom:1px solid var(--border)}
+.ch-dash-event:last-child{border-bottom:0}
+.ch-dash-event-time{flex:0 0 102px;font-size:12px;font-weight:650;line-height:1.3}
+.ch-dash-state{color:var(--muted);font-size:11px;padding:4px 7px;background:var(--background);border-radius:5px;white-space:nowrap}
+.ch-dash-state.running{color:#22745b;background:#e4f2e9}
+.ch-dash-objective{display:grid;gap:5px;padding:12px 0;border-bottom:1px solid var(--border)}
+.ch-dash-objective:last-child{border:0}
+.ch-dash-objective strong{overflow-wrap:anywhere}
+.ch-dashboard-pro .ch-empty{min-height:94px;display:grid;place-items:center}
+body.ch-dark .ch-dash-state.running{background:#284e43;color:#c0e8d6}
+@media(max-width:1050px){.ch-dash-kpis{grid-template-columns:repeat(3,minmax(0,1fr))}.ch-dash-columns{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.ch-dash-event{flex-wrap:wrap}.ch-dash-event-time{flex-basis:100%}}
+@media(max-width:760px){#app .workspace{padding:13px}#app .sidebar{padding:12px 8px}#app .brand h1{font-size:21px}#app #navigation a{padding:8px 4px;font-size:12px}#app #page-title{font-size:23px}.ch-dash-kpis{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}#app .ch-dash-kpi{min-height:108px;padding:11px 7px}.ch-dash-kpi:last-child{grid-column:1/-1}.ch-dash-kpi strong{font-size:26px}.ch-dash-columns,.ch-dash-two{grid-template-columns:minmax(0,1fr)}#app .ch-dash-panel{padding:14px}.ch-dash-chart{gap:3px}.ch-dash-day{padding:2px}.ch-dash-track{height:90px}.ch-dash-chart-value{font-size:10px}.ch-dash-event{flex-wrap:wrap}.ch-dash-event-time{flex-basis:auto}.ch-dash-event .ch-dash-state{display:none}}
 `;
 document.head.append(style);
 const cal = id => db.calendars.find(c=>c.id===id)||{name:"Autre",color:"#82939b",visible:true};
@@ -94,10 +154,69 @@ function eventLine(e){
 function taskLine(t,withPlan=false){
     return '<div class="ch-line"><input class="ch-check" type="checkbox" aria-label="Terminer '+esc(t.title)+'" data-toggle-task="'+esc(t.id)+'" '+(t.completed?"checked":"")+'><div class="ch-grow"><strong class="'+(t.completed?"ch-done":"")+'">'+esc(t.title)+'</strong><div class="ch-muted '+(!t.completed&&t.dueDate&&t.dueDate<dk(today())?"ch-past":"")+'">'+esc((t.dueDate?fmt(fromKey(t.dueDate),{day:"numeric",month:"long",year:"numeric"}):"Sans échéance")+" · Priorité "+(pri[t.priority]||"Normale"))+'</div></div>'+(withPlan&&!t.completed?btn("Planifier","plan-task",idAttr(t.id),"small"):"")+btn("Modifier","edit-task",idAttr(t.id),"small")+'</div>';
 }
+let dashboardWeekOffset=0;
 function renderHome(){
-    const a=day(today()),b=addDays(a,1),occ=occurrences(a,b),upcoming=occurrences(today(),addDays(a,30)).slice(0,6),tasks=db.tasks.filter(t=>!t.completed).sort((a,b)=>(a.dueDate||"9999").localeCompare(b.dueDate||"9999"));
-    return '<div class="ch-stack"><div class="card ch-hero ch-row ch-between"><div><div class="ch-muted">'+esc(fmt(today(),{weekday:"long",day:"numeric",month:"long",year:"numeric"}))+'</div><h2 class="ch-heading">Votre journée</h2></div>'+btn("+ Nouvel événement","new-event","","primary")+'</div><div class="ch-grid">'+stat("Événements aujourd’hui",occ.length)+stat("Temps planifié",hours(duration(occ,a,b)))+stat("Tâches en attente",tasks.length)+stat("Tâches en retard",tasks.filter(t=>t.dueDate&&t.dueDate<dk(a)).length)+'</div><div class="ch-two"><article class="card"><div class="ch-row ch-between"><h3>Prochains événements</h3>'+btn("Agenda","goto",'data-page="agenda"',"small")+'</div>'+(upcoming.length?upcoming.map(eventLine).join(""):empty("Aucun événement à venir."))+'</article><article class="card"><div class="ch-row ch-between"><h3>Mes tâches</h3>'+btn("+ Tâche","new-task","","small primary")+'</div>'+(tasks.length?tasks.slice(0,6).map(t=>taskLine(t,true)).join(""):empty("Aucune tâche à terminer."))+'</article></div></div>';
+    const a=day(today()),b=addDays(a,1),now=today();
+    const occ=occurrences(a,b),upcoming=occurrences(b,addDays(a,31)).slice(0,5);
+    const tasks=db.tasks.filter(t=>!t.completed).sort((a,b)=>(a.dueDate||"9999").localeCompare(b.dueDate||"9999")||({high:0,normal:1,low:2}[a.priority]??1)-({high:0,normal:1,low:2}[b.priority]??1));
+    const overdue=tasks.filter(t=>t.dueDate&&t.dueDate<dk(a)),dueToday=tasks.filter(t=>t.dueDate===dk(a));
+    const complete=db.tasks.filter(t=>t.completed).length;
+    const completion=db.tasks.length?Math.round(complete/db.tasks.length*100):null;
+    const priorityTasks=tasks.filter(t=>t.dueDate&&t.dueDate<=dk(a)||t.priority==="high");
+    const wa=addDays(weekStart(a),dashboardWeekOffset*7),wb=addDays(wa,7),wOcc=occurrences(wa,wb);
+    const daily=listDays(wa,wb).map(d=>({d,ms:duration(wOcc,d,addDays(d,1))}));
+    const maximum=Math.max(3600000,Math.ceil(Math.max(...daily.map(x=>x.ms))/3600000)*3600000);
+    const weekMs=duration(wOcc,wa,wb);
+    const byCalendar=db.calendars.map(c=>({name:c.name,color:safeColor(c.color),ms:duration(wOcc.filter(e=>e.calendarId===c.id),wa,wb)}));
+    const unknown=duration(wOcc.filter(e=>!db.calendars.some(c=>c.id===e.calendarId)),wa,wb);
+    if(unknown)byCalendar.push({name:"Autre",color:"#82939b",ms:unknown});
+    const metric=(label,value,detail,kind="")=>'<article class="card ch-dash-kpi '+kind+'"><span class="ch-dash-label">'+esc(label)+'</span><strong>'+esc(value)+'</strong><span class="ch-dash-detail">'+esc(detail)+'</span></article>';
+    const heading=(title,action="",sub="")=>'<div class="ch-dash-panel-head"><div><h3>'+esc(title)+'</h3>'+(sub?'<p class="ch-muted">'+esc(sub)+'</p>':"")+'</div>'+action+'</div>';
+    const todayLine=e=>{
+        const state=e.occEnd<=now?"Terminé":e.occStart<=now?"En cours":"À venir";
+        const detail=e.allDay?"Journée entière":time(new Date(Math.max(+a,+e.occStart)))+" – "+(e.occEnd>=b?"24:00":time(e.occEnd));
+        return '<div class="ch-dash-event"><div class="ch-dash-event-time">'+esc(detail)+'</div>'+dot(e.calendarId)+'<div class="ch-grow"><strong>'+esc(e.title)+'</strong><div class="ch-muted">'+esc(cal(e.calendarId).name)+(e.location?" · "+esc(e.location):"")+'</div></div><span class="ch-dash-state '+(state==="En cours"?"running":"")+'">'+state+'</span>'+btn("Ouvrir","edit-event",idAttr(e.id),"small")+'</div>';
+    };
+    const objectiveRows=db.objectives.slice().sort((a,b)=>Number(a.progress>=100)-Number(b.progress>=100)||(a.dueDate||"9999").localeCompare(b.dueDate||"9999")).slice(0,5).map(o=>{
+        const progress=Math.max(0,Math.min(100,Number(o.progress)||0));
+        return '<div class="ch-dash-objective"><div class="ch-row ch-between"><strong>'+esc(o.title)+'</strong><span class="ch-dash-state">'+progress+' %</span></div><div class="ch-bar"><span style="width:'+progress+'%"></span></div><div class="ch-row ch-between"><span class="ch-muted">'+esc(o.dueDate?fmt(fromKey(o.dueDate),{day:"numeric",month:"short",year:"numeric"}):"Sans échéance")+'</span>'+btn("Modifier","edit-objective",idAttr(o.id),"small")+'</div></div>';
+    }).join("");
+    return '<div class="ch-dashboard-pro">'+
+      '<div class="ch-dash-actions">'+btn("+ Nouvel événement","new-event","","primary")+btn("+ Nouvelle tâche","new-task")+btn("+ Nouvel objectif","new-objective")+'</div>'+
+      '<div class="ch-dash-kpis">'+
+        metric("Événements aujourd’hui",occ.length,occ.filter(e=>e.occEnd<=now).length+" écoulé(s)")+
+        metric("Temps planifié aujourd’hui",hours(duration(occ,a,b)),"Hors journées entières")+
+        metric("Tâches en attente",tasks.length,dueToday.length+" à échéance aujourd’hui")+
+        metric("Échéances dépassées",overdue.length,overdue.length?"À traiter en priorité":"Aucun retard",overdue.length?"alert":"")+
+        metric("Taux de réalisation",completion===null?"—":completion+" %",complete+" / "+db.tasks.length+" tâches terminées")+
+      '</div>'+
+      '<div class="ch-dash-columns">'+
+        '<section class="card ch-dash-panel ch-dash-wide">'+heading("Charge hebdomadaire",'<div class="ch-row ch-dash-week-nav">'+btn("‹","home-week-prev",'aria-label="Semaine précédente"',"small")+btn("Cette semaine","home-week-today","","small")+btn("›","home-week-next",'aria-label="Semaine suivante"',"small")+'</div>','Du '+fmt(wa,{day:"numeric",month:"long"})+' au '+fmt(addDays(wb,-1),{day:"numeric",month:"long",year:"numeric"}))+
+          '<div class="ch-dash-week-total"><strong>'+esc(hours(weekMs))+'</strong><span>'+wOcc.length+' événement(s) sur la semaine</span></div>'+
+          '<div class="ch-dash-chart" role="group" aria-label="Temps planifié par jour">'+daily.map(x=>'<button type="button" class="ch-dash-day '+(dk(x.d)===dk(a)?"current":"")+'" data-action="home-open-day" data-date="'+dk(x.d)+'" aria-label="'+esc(fmt(x.d,{weekday:"long",day:"numeric",month:"long"})+", "+hours(x.ms))+'"><span class="ch-dash-chart-value">'+esc(hours(x.ms))+'</span><div class="ch-dash-track"><span style="height:'+(x.ms/maximum*100)+'%"></span></div><span class="ch-dash-dayname">'+esc(fmt(x.d,{weekday:"short"}))+'</span><small>'+x.d.getDate()+'</small></button>').join("")+'</div>'+
+          '<p class="ch-muted ch-dash-note">Durées cumulées, chevauchements compris.</p></section>'+
+        '<section class="card ch-dash-panel">'+heading("Répartition de la semaine",btn("Statistiques","goto",'data-page="statistiques"',"small"))+
+          (weekMs?byCalendar.filter(x=>x.ms>0).sort((a,b)=>b.ms-a.ms).map(c=>'<div class="ch-dash-allocation"><div class="ch-row ch-between"><span><span class="ch-dot" style="--event-color:'+c.color+'"></span> '+esc(c.name)+'</span><strong>'+esc(hours(c.ms))+'</strong></div><div class="ch-bar"><span style="--event-color:'+c.color+';width:'+(c.ms/weekMs*100)+'%"></span></div></div>').join(""):empty("Aucune durée planifiée cette semaine."))+
+          '<div class="ch-dash-divider"></div><div class="ch-row ch-between"><strong>Objectifs atteints</strong><strong>'+db.objectives.filter(o=>Number(o.progress)>=100).length+' / '+db.objectives.length+'</strong></div><div class="ch-bar"><span style="width:'+(db.objectives.length?db.objectives.filter(o=>Number(o.progress)>=100).length/db.objectives.length*100:0)+'%"></span></div></section>'+
+      '</div>'+
+      '<div class="ch-dash-columns">'+
+        '<section class="card ch-dash-panel ch-dash-wide">'+heading("Votre programme du jour",btn("Voir la journée","home-open-day",'data-date="'+dk(a)+'"',"small"),fmt(a,{weekday:"long",day:"numeric",month:"long"}))+
+          (occ.length?occ.map(todayLine).join(""):empty("Aucun événement prévu aujourd’hui."))+
+        '</section>'+
+        '<section class="card ch-dash-panel">'+heading("Priorités et échéances",btn("Toutes les tâches","goto",'data-page="taches"',"small"))+
+          (priorityTasks.length?priorityTasks.slice(0,5).map(t=>taskLine(t,true)).join(""):empty("Aucune tâche urgente ou prioritaire."))+
+        '</section>'+
+      '</div>'+
+      '<div class="ch-dash-two">'+
+        '<section class="card ch-dash-panel">'+heading("Prochains événements",btn("Agenda","goto",'data-page="agenda"',"small"),"30 prochains jours")+
+          (upcoming.length?upcoming.map(eventLine).join(""):empty("Aucun événement à venir."))+
+        '</section>'+
+        '<section class="card ch-dash-panel">'+heading("Suivi des objectifs",btn("Planification","goto",'data-page="planification"',"small"))+
+          (objectiveRows||empty("Aucun objectif enregistré."))+
+        '</section>'+
+      '</div></div>';
 }
+
 function periodTitle(){
     const [a,b]=range();
     return view==="month"?fmt(a,{month:"long",year:"numeric"}):view==="day"?fmt(a,{weekday:"long",day:"numeric",month:"long",year:"numeric"}):fmt(a,{day:"numeric",month:"short"})+" – "+fmt(addDays(b,-1),{day:"numeric",month:"short",year:"numeric"});
@@ -140,13 +259,13 @@ function renderStats(){
     return '<div class="ch-stack"><div class="ch-row ch-between"><span class="ch-period">'+esc(fmt(a,{month:"long",year:"numeric"}))+'</span><div class="ch-row">'+btn("‹","stats-prev")+btn("Mois actuel","stats-today")+btn("›","stats-next")+'</div></div><div class="ch-grid">'+stat("Événements du mois",occ.length)+stat("Temps planifié",hours(total))+stat("Tâches terminées (total)",db.tasks.filter(t=>t.completed).length)+stat("Objectifs atteints (total)",db.objectives.filter(o=>Number(o.progress)>=100).length)+'</div><section class="card"><h3>Répartition du temps par calendrier</h3>'+(total?groups.map(c=>{const ms=duration(occ.filter(e=>c.id==="__unknown"?!db.calendars.some(k=>k.id===e.calendarId):e.calendarId===c.id),a,b);return '<div class="ch-line">'+dot(c.id)+'<div class="ch-grow"><div class="ch-row ch-between"><strong>'+esc(c.name)+'</strong><span>'+esc(hours(ms))+'</span></div><div class="ch-bar" style="margin-top:6px"><span style="--event-color:'+safeColor(c.color)+';width:'+(ms/total*100)+'%"></span></div></div></div>';}).join(""):empty("Aucune durée planifiée pour ce mois."))+'</section><section class="card"><h3>Temps par jour</h3>'+listDays(a,b).map(d=>{const ms=duration(occ,d,addDays(d,1));return ms?'<div class="ch-line"><div style="width:100px">'+esc(fmt(d,{weekday:"short",day:"numeric",month:"short"}))+'</div><div class="ch-grow"><div class="ch-bar"><span style="width:'+Math.min(100,ms/28800000*100)+'%"></span></div></div><strong>'+esc(hours(ms))+'</strong></div>':"";}).join("")+(total?"":empty("Aucune donnée à afficher."))+'<p class="ch-muted">Les durées superposées sont additionnées. Les journées entières sont exclues.</p></section></div>';
 }
 function renderSettings(){
-    return '<div class="ch-stack ch-settings"><section class="card ch-stack"><h3>Préférences</h3><div class="ch-two"><label class="ch-field">Thème<select class="ch-select" id="ch-theme">'+opt("light","Clair",db.settings.theme)+opt("dark","Sombre",db.settings.theme)+'</select></label><label class="ch-field">Vue par défaut<select class="ch-select" id="ch-default-view">'+[["month","Mois"],["week","Semaine"],["day","Jour"],["list","Liste"]].map(([v,l])=>opt(v,l,db.settings.defaultView)).join("")+'</select></label></div></section><section class="card"><div class="ch-row ch-between"><h3>Calendriers</h3>'+btn("+ Calendrier","new-calendar","","primary")+'</div>'+db.calendars.map(c=>'<div class="ch-line"><input class="ch-check" type="checkbox" aria-label="Afficher '+esc(c.name)+'" data-toggle-calendar="'+esc(c.id)+'" '+(c.visible!==false?"checked":"")+'>'+dot(c.id)+'<div class="ch-grow">'+esc(c.name)+'</div>'+btn("Modifier","edit-calendar",idAttr(c.id),"small")+'</div>').join("")+'</section><section class="card ch-stack"><h3>Données et sauvegardes</h3><p class="ch-muted">Les données restent dans ce navigateur. Exportez régulièrement une sauvegarde JSON. Aucun compte ou serveur requis.</p><div class="ch-row">'+btn("Exporter les données","export-json","","primary")+btn("Importer les données","import-json")+btn("Exporter l’agenda ICS","export-ics")+'</div><input hidden id="ch-import" type="file" accept=".json,application/json"></section><section class="card"><h3>À propos</h3><p>CHRONERY 0.2.0 — logiciel open source. Licence MIT.</p></section></div>';
+    return '<div class="ch-stack ch-settings"><section class="card ch-stack"><h3>Préférences</h3><div class="ch-two"><label class="ch-field">Thème<select class="ch-select" id="ch-theme">'+opt("light","Clair",db.settings.theme)+opt("dark","Sombre",db.settings.theme)+'</select></label><label class="ch-field">Vue par défaut<select class="ch-select" id="ch-default-view">'+[["month","Mois"],["week","Semaine"],["day","Jour"],["list","Liste"]].map(([v,l])=>opt(v,l,db.settings.defaultView)).join("")+'</select></label></div></section><section class="card"><div class="ch-row ch-between"><h3>Calendriers</h3>'+btn("+ Calendrier","new-calendar","","primary")+'</div>'+db.calendars.map(c=>'<div class="ch-line"><input class="ch-check" type="checkbox" aria-label="Afficher '+esc(c.name)+'" data-toggle-calendar="'+esc(c.id)+'" '+(c.visible!==false?"checked":"")+'>'+dot(c.id)+'<div class="ch-grow">'+esc(c.name)+'</div>'+btn("Modifier","edit-calendar",idAttr(c.id),"small")+'</div>').join("")+'</section><section class="card ch-stack"><h3>Données et sauvegardes</h3><p class="ch-muted">Les données restent dans ce navigateur. Exportez régulièrement une sauvegarde JSON. Aucun compte ou serveur requis.</p><div class="ch-row">'+btn("Exporter les données","export-json","","primary")+btn("Importer les données","import-json")+btn("Exporter l’agenda ICS","export-ics")+'</div><input hidden id="ch-import" type="file" accept=".json,application/json"></section><section class="card"><h3>À propos</h3><p>CHRONERY 0.2.1 — logiciel open source. Licence MIT.</p></section></div>';
 }
 function render(){
     try{
         db=loadDatabase();
         document.body.classList.toggle("ch-dark",db.settings.theme==="dark");
-        $("page-title").textContent=pages[current];
+        $("page-title").textContent=current==="accueil"?"Tableau de bord":pages[current];
         $("current-date").textContent=fmt(today(),{weekday:"long",day:"numeric",month:"long",year:"numeric"});$("current-date").dateTime=dk(today());
         document.title="CHRONERY – "+pages[current];
         $("navigation").querySelectorAll("[data-page]").forEach(a=>{const active=a.dataset.page===current;a.classList.toggle("active",active);if(active)a.setAttribute("aria-current","page");else a.removeAttribute("aria-current");});
@@ -243,6 +362,10 @@ function exportIcs(){
     lines.push("END:VCALENDAR");download("chronery.ics",lines.join("\r\n")+"\r\n","text/calendar;charset=utf-8");
 }
 const actions={
+    "home-week-prev":()=>{dashboardWeekOffset--;render();},
+    "home-week-next":()=>{dashboardWeekOffset++;render();},
+    "home-week-today":()=>{dashboardWeekOffset=0;render();},
+    "home-open-day":el=>{selected=fromKey(el.dataset.date);view="day";navigate("agenda");},
     "goto":el=>navigate(el.dataset.page),
     "new-event":()=>openEditor("events",null,{start:dk(current==="agenda"?selected:today())+"T09:00"}),
     "new-event-day":el=>openEditor("events",null,{start:el.dataset.date+"T09:00"}),
